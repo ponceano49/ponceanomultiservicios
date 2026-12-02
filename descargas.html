@@ -13,6 +13,10 @@
         h1 { color: #0056b3; }
         .alerta { padding: 1rem; border-left: 5px solid #b45309; background: #fff7ed; }
         .enlace { display: inline-block; margin: 1rem 0; padding: .8rem 1.2rem; border-radius: 8px; background: #e8eef5; color: #263746; font-weight: 700; }
+        .descarga-seccion { text-align: center; padding: 2rem 1rem; margin: 2rem 0; background: #f8f9fa; border-radius: 12px; }
+        .boton-principal { display: inline-block; padding: 12px 32px; background: #2563eb; color: white; font-size: 18px; font-weight: bold; border-radius: 8px; text-decoration: none; }
+        .boton-principal:hover, .boton-principal:focus-visible { background: #1d4ed8; }
+        .contador { margin-top: 1rem; color: #555; font-size: 14px; }
         a { color: #0759a5; }
         li { margin: .55rem 0; }
         @media (max-width: 520px) { main { margin: .5rem auto; padding: 1.25rem; } }
@@ -21,8 +25,13 @@
 <body>
 <main>
     <p><a class="enlace" href="index.html">Volver atrás</a></p>
-    <p><small>Esta versión de prueba para Windows x64 se descarga desde GitHub en una pestaña nueva. La instalación y el funcionamiento en otros equipos están pendientes de validar; el ejecutable no tiene firma digital.</small></p>
-    <p><a class="enlace" href="https://github.com/ponceano49/ponceanomultiservicios/releases/download/v1.2-windows-prueba-20261202/PonceanoFacturador-Windows-x64-1.2-prueba.zip" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Descargar Ponceano Facturador para Windows (prueba)</a></p>
+    <section class="descarga-seccion" aria-labelledby="windows-title">
+        <h2 id="windows-title">📦 Ponceano Facturador — Versión para Windows</h2>
+        <p>Herramientas de facturación y preparación de información fiscal para negocios dominicanos.</p>
+        <p>Versión de prueba para Windows x64. La instalación y el funcionamiento en otros equipos están pendientes de validar; el ejecutable no tiene firma digital. La conexión y el envío electrónico a la DGII aún están pendientes.</p>
+        <a class="boton-principal" href="https://github.com/ponceano49/ponceanomultiservicios/releases/download/v1.2-windows-prueba-20261202/PonceanoFacturador-Windows-x64-1.2-prueba.zip" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">📥 Descargar desde GitHub</a>
+        <p class="contador">GitHub registra las descargas del archivo. <a href="https://api.github.com/repos/ponceano49/ponceanomultiservicios/releases/assets/821023569" target="_blank" rel="noopener noreferrer">Consultar contador en GitHub</a> (busca «download_count» en los datos).</p>
+    </section>
     <section aria-labelledby="android-title">
         <h2 id="android-title">Android (prueba)</h2>
         <p class="alerta"><strong>Solo para pruebas:</strong> estos archivos contienen una versión Debug anterior, con funciones de desarrollo. No es el APK Release definitivo y no incluye los últimos cambios de compra por PayPal. Una futura versión Release con otra firma no podrá actualizar esta instalación directamente; respalda tus datos antes de cambiar de versión.</p>
