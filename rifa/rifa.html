@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>Rifa | Ponceano Multiservicios</title>
+  <link rel="stylesheet" href="rifa.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script defer src="rifa.js"></script>
+</head>
+<body>
+  <nav class="topbar" aria-label="Navegación"><a href="https://ponceanomultiservicios.com">Ponceano Multiservicios</a><a href="admin-login.html">Administración</a></nav>
+  <header class="site-header"><h1>¡GANA UN VEHÍCULO 0 KM NUEVO!</h1><p>Participa en la Gran Rifa Ponceano Multiservicios</p></header>
+  <main>
+    <div id="status" class="notice status-line" role="status" aria-live="polite">Cargando información de la rifa…</div>
+    <section class="card" aria-labelledby="gallery-title"><h2 id="gallery-title">Conoce el vehículo</h2><div id="gallery" class="gallery"><p class="muted">Las fotos se mostrarán aquí.</p></div></section>
+    <section class="card" aria-labelledby="vehicle-title"><h2 id="vehicle-title">Detalles de la rifa</h2><div id="raffle-details" class="grid"><p class="muted">Cargando detalles…</p></div></section>
+    <section class="card" aria-labelledby="progress-title"><h2 id="progress-title">Progreso de la rifa</h2><p id="progress-copy" class="progress-copy">Boletos vendidos: — de — — —% completado</p><div class="progress-track" role="progressbar" aria-label="Progreso de boletos vendidos" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="progress-value" class="progress-value"></div></div><p id="goal-copy" class="progress-copy">Meta para confirmar la rifa: —%</p><div id="deadline-notice" class="notice notice-warning hidden"></div><div id="winner-notice" class="notice notice-success hidden"></div></section>
+    <section id="registration-section" class="card" aria-labelledby="registration-title"><h2 id="registration-title">Registra tus datos y elige tus boletos</h2><form id="registration-form" novalidate>
+      <div class="form-grid">
+        <div class="field"><label for="full-name">Nombre completo *</label><input id="full-name" name="fullName" autocomplete="name" maxlength="160" required></div>
+        <div class="field"><label for="identity">Cédula de identidad *</label><input id="identity" name="identity" autocomplete="off" maxlength="32" required></div>
+        <div class="field field-full"><label for="address">Dirección completa *</label><textarea id="address" name="address" autocomplete="street-address" maxlength="500" required></textarea></div>
+        <div class="field"><label for="country">País *</label><input id="country" name="country" value="República Dominicana" required maxlength="80"></div>
+        <div class="field"><label for="phone">Teléfono principal *</label><input id="phone" name="phone" type="tel" autocomplete="tel" maxlength="32" required></div>
+        <div class="field"><label for="phone-secondary">Teléfono secundario (opcional)</label><input id="phone-secondary" name="phoneSecondary" type="tel" maxlength="32"></div>
+        <div class="field"><label for="email">Correo electrónico (opcional)</label><input id="email" name="email" type="email" autocomplete="email" maxlength="254"></div>
+      </div>
+      <h3>¿Cómo quieres elegir tus números?</h3>
+      <div class="choice-row"><label><input type="radio" name="selectionMode" value="automatic" checked> Asignación automática</label><label><input type="radio" name="selectionMode" value="manual"> Elegir en la cuadrícula</label></div>
+      <div id="automatic-panel" class="field"><label for="ticket-count">Cantidad de boletos</label><input id="ticket-count" type="number" min="1" max="100" value="1" inputmode="numeric"></div>
+      <div id="manual-panel" class="hidden"><p class="hint">Elige los números disponibles. Los que están en proceso o confirmados no se pueden seleccionar.</p><div id="ticket-grid" class="ticket-grid" aria-label="Números de boletos"></div><p id="selection-copy" class="hint">No has seleccionado números.</p></div>
+      <div class="choice-row"><label><input type="radio" name="paymentMethod" value="paypal" checked> 💳 PayPal / tarjeta</label><label><input type="radio" name="paymentMethod" value="transfer"> 🏦 Transferencia bancaria</label></div>
+      <div class="notice"><strong>Privacidad:</strong> usaremos tus datos para gestionar la reserva, verificar el pago y comunicar el resultado de la rifa. La cédula no se mostrará públicamente.</div>
+      <div class="field"><label><input type="checkbox" name="privacyConsent" required> Acepto el uso de mis datos para administrar mi participación y el pago.</label></div>
+      <div class="form-actions"><button id="reserve-button" class="button-primary" type="submit">Continuar con la reserva</button></div>
+    </form></section>
+    <section id="payment-section" class="card hidden" aria-labelledby="payment-title"><h2 id="payment-title">Revisa tu selección</h2><div id="reservation-summary"></div><div id="payment-panel"></div></section>
+    <section class="card clause"><strong>📜 Toda persona que complete su registro y realice el pago correspondiente será considerada participante válida. No hay restricción de residencia para participar.</strong></section>
+    <div id="lightbox" class="modal hidden" role="dialog" aria-modal="true" aria-label="Foto ampliada"><button id="lightbox-close" type="button">Cerrar ✕</button><img id="lightbox-image" alt=""></div>
+  </main>
+  <footer id="contact-footer">Ponceano Multiservicios</footer>
+</body>
+</html>

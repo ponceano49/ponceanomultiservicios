@@ -1,0 +1,15 @@
+.ponceano-rifa-banner, .ponceano-rifa-banner * { box-sizing: border-box; }
+.ponceano-rifa-banner { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: center; gap: 2rem; max-width: none; margin: 0; padding: clamp(1.5rem, 5vw, 4rem); color: #fff; background: linear-gradient(130deg, #0056b3, #007bff); font-family: "Segoe UI", Arial, sans-serif; animation: ponceano-rifa-entrada .7s ease-out both; }
+.ponceano-rifa-copy h2 { display: block; margin: 0 0 1rem; padding: 0; border: 0; text-align: left; color: #fff; font-size: clamp(2rem, 5vw, 4.2rem); line-height: 1.1; font-weight: 900; }
+.ponceano-rifa-copy p { margin: .7rem 0; color: #fff; font-size: clamp(1.1rem, 2vw, 1.5rem); }
+.ponceano-rifa-copy .ponceano-rifa-subtitle { font-size: clamp(1.3rem, 2.5vw, 2rem); font-weight: 800; }
+.ponceano-rifa-button { display: inline-block; margin-top: 1rem; padding: 1rem 1.4rem; border-radius: .65rem; background: #c62828; color: #fff; font-size: clamp(1rem, 2vw, 1.3rem); font-weight: 900; text-align: center; text-decoration: none; }
+.ponceano-rifa-button:hover { background: #a32020; color: #fff; }
+.ponceano-rifa-button:focus-visible { outline: 3px solid #f0b429; outline-offset: 4px; }
+.ponceano-rifa-image { text-align: center; }
+.ponceano-rifa-image img { display: block; width: 100%; max-height: 420px; object-fit: cover; border-radius: 1rem; }
+.ponceano-rifa-image img[hidden] { display: none; }
+.ponceano-rifa-image p { margin: 0; font-size: 1rem; }
+@keyframes ponceano-rifa-entrada { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 700px) { .ponceano-rifa-banner { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .ponceano-rifa-banner { animation: none; } }

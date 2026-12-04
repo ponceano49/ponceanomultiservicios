@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>Acceso de administrador | Rifa Ponceano</title>
+  <link rel="stylesheet" href="rifa.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script defer src="admin-login.js"></script>
+</head>
+<body>
+  <nav class="topbar"><a href="rifa.html">← Página pública de la rifa</a></nav>
+  <header class="site-header"><h1>Acceso de administrador</h1><p>Rifa Ponceano Multiservicios</p></header>
+  <main>
+    <div id="login-status" class="notice status-line" role="status" aria-live="polite">Conectando…</div>
+    <section class="card">
+      <h2>Iniciar sesión</h2>
+      <p>Usa el usuario de administrador y la contraseña de la cuenta autorizada en Supabase.</p>
+      <form id="login-form" class="form-grid">
+        <div class="field"><label for="admin-user">Usuario</label><input id="admin-user" type="text" autocomplete="username" required></div>
+        <div class="field"><label for="admin-password">Contraseña</label><input id="admin-password" type="password" autocomplete="current-password" required></div>
+        <div class="field-full form-actions"><button id="login-button" class="button-primary" type="submit" disabled>Iniciar sesión</button></div>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

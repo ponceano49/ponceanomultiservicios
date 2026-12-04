@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>Administración de Rifa | Ponceano Multiservicios</title>
+  <link rel="stylesheet" href="rifa.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script defer src="admin-rifa.js"></script>
+</head>
+<body>
+  <nav class="topbar"><a href="rifa.html">← Página pública de la rifa</a><span>Administración protegida</span></nav>
+  <header class="site-header"><h1>Panel de administración</h1><p>Rifa Ponceano Multiservicios</p></header>
+  <main>
+    <div id="admin-status" class="notice status-line" role="status" aria-live="polite">Verificando acceso…</div>
+    <div id="admin-app" class="hidden">
+      <div class="form-actions"><button id="logout-button" class="button-secondary" type="button">Cerrar sesión</button></div>
+      <section class="card"><h2>Configuración de la rifa</h2><form id="settings-form" class="form-grid">
+        <div class="field"><label for="description">Descripción del vehículo</label><textarea id="description" maxlength="2000"></textarea></div><div class="field"><label for="unit-price">Precio por boleto</label><input id="unit-price" type="number" min="0.01" step="0.01" required></div>
+        <div class="field"><label for="currency">Moneda</label><select id="currency"><option value="USD">USD</option><option value="DOP">DOP</option></select><small class="hint">Confirma con PayPal qué moneda está habilitada para tu cuenta/país.</small></div><div class="field"><label for="total-tickets">Total de boletos</label><input id="total-tickets" type="number" min="1" max="1000000" required></div>
+        <div class="field"><label for="minimum-percent">Meta mínima para confirmar (%)</label><input id="minimum-percent" type="number" min="1" max="100" required></div><div class="field"><label for="sales-deadline">Fecha límite de venta</label><input id="sales-deadline" type="datetime-local" required></div>
+        <div class="field"><label for="draw-date">Fecha del sorteo</label><input id="draw-date" type="datetime-local" required></div><div class="field"><label for="transfer-hours">Horas de reserva por transferencia</label><input id="transfer-hours" type="number" min="1" max="720" required></div>
+        <div class="field"><label for="bank-name">Banco</label><input id="bank-name" maxlength="120"></div><div class="field"><label for="account-type">Tipo de cuenta</label><input id="account-type" maxlength="80"></div>
+        <div class="field"><label for="account-number">Número de cuenta</label><input id="account-number" maxlength="80"></div><div class="field"><label for="account-holder">Titular</label><input id="account-holder" maxlength="160"></div>
+        <div class="field"><label for="whatsapp">WhatsApp (internacional)</label><input id="whatsapp" maxlength="32"></div><div class="field"><label for="contact-email">Correo de contacto</label><input id="contact-email" type="email" maxlength="254"></div>
+        <div class="field"><label for="timezone">Zona horaria</label><input id="timezone" value="America/Santo_Domingo" required></div><div class="field"><label for="extended-deadline">Nueva fecha si extiendes el plazo</label><input id="extended-deadline" type="datetime-local"></div>
+        <div class="field-full"><label for="raffle-active"><input id="raffle-active" type="checkbox"> Rifa abierta (desmarca para cerrarla; no cancela ni borra registros)</label></div><div class="field-full form-actions"><button class="button-primary" type="submit">Guardar configuración</button><button id="extend-button" class="button-secondary" type="button">Aplicar nueva fecha límite</button></div>
+      </form></section>
+      <section class="card"><h2>Galería del vehículo</h2><form id="photo-form" class="form-grid"><div class="field"><label for="photo-file">Agregar foto</label><input id="photo-file" type="file" accept="image/jpeg,image/png,image/webp" required></div><div class="field"><label for="photo-title">Título</label><input id="photo-title" maxlength="100" placeholder="Exterior, interior…" required></div><div class="field-full"><button class="button-primary" type="submit">Subir foto</button></div></form><div id="admin-gallery"></div></section>
+      <section class="card"><h2>Reservas pendientes</h2><p>Confirma transferencias solo después de comprobar el depósito. Verifica en PayPal cualquier orden antes de liberar números.</p><div class="table-wrap"><table><thead><tr><th>Pago</th><th>Participante</th><th>Contacto</th><th>Números</th><th>Reserva vence</th><th>Acciones</th></tr></thead><tbody id="pending-list"></tbody></table></div></section>
+      <section class="card"><h2>Participantes confirmados</h2><div class="form-actions"><button id="export-button" class="button-secondary" type="button">Exportar CSV</button></div><div class="table-wrap"><table><thead><tr><th>Nombre</th><th>Cédula</th><th>Teléfono</th><th>Correo</th><th>Números confirmados</th></tr></thead><tbody id="confirmed-list"></tbody></table></div></section>
+      <section class="card"><h2>Sorteo</h2><p>Solo se consideran boletos con pago confirmado y se requiere alcanzar la meta mínima.</p><button id="draw-button" class="button-danger" type="button">🎊 REALIZAR SORTEO</button><div id="draw-result" class="notice notice-success hidden"></div></section>
+      <section class="card"><h2>Cancelar definitivamente</h2><p>La cancelación cierra reservas pendientes y libera sus números. No procesa reembolsos de pagos capturados; esos deben gestionarse directamente con PayPal.</p><button id="cancel-button" class="button-danger" type="button">Cancelar rifa definitivamente</button></section>
+    </div>
+  </main>
+  <footer>Las claves secretas de PayPal y Supabase se guardan únicamente en Supabase Edge Functions.</footer>
+</body>
+</html>
