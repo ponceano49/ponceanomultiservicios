@@ -10,7 +10,8 @@ var auth = new AuthService(db, new HttpClient(firebase));
 var remote = new LicenciaRemotaService(new HttpClient(api));
 var clock = new FakeClock();
 var trial = new LicenciaPruebaService(db, new IdentificadorDispositivoService(), NullLogger<LicenciaPruebaService>.Instance);
-var validation = new ValidacionLicenciaNtpService(auth, db, clock, trial, NullLogger<ValidacionLicenciaNtpService>.Instance, remote);
+var cache = new FakeLicenseCache();
+var validation = new ValidacionLicenciaNtpService(auth, db, clock, trial, NullLogger<ValidacionLicenciaNtpService>.Instance, remote, cache);
 await auth.SignInAsync("test@example.test", "test", true);
 var localExpiry = DateTime.UtcNow.AddDays(10);
 db.State = new ConfiguracionUsuario { LicenciaTipo = "Mensual", LicenciaVencimiento = localExpiry };
@@ -33,9 +34,22 @@ api.Status = HttpStatusCode.OK;
 api.Body = "{\"estadoLicencia\":\"Activo\",\"fechaVencimiento\":null}";
 Check((await validation.ValidarAntesDeEntrarAsync()).Mensaje.Contains("remota"), "respuesta activa inválida informa");
 var remoteExpiry = DateTimeOffset.UtcNow.AddDays(20);
-api.Body = $"{{\"estadoLicencia\":\"Activo\",\"fechaVencimiento\":\"{remoteExpiry:O}\"}}";
+api.Body = $"{{\"estadoLicencia\":\"Activo\",\"fechaVencimiento\":\"{remoteExpiry:O}\",\"tipoPlan\":\"Intermedio\",\"duracionMeses\":3}}";
 result = await validation.ValidarAntesDeEntrarAsync();
 Check(result.Permitida && db.Remota is { Priorizar: false } && db.State.LicenciaVencimiento == localExpiry, "local vigente tiene prioridad");
+Check(cache.Value is { UsuarioId: "uid", TipoPlan: "Intermedio" }, "licencia activa se guarda en caché segura por usuario");
+api.Status = HttpStatusCode.Forbidden;
+result = await validation.ValidarAntesDeEntrarAsync();
+Check(result.Permitida && cache.Value is null, "rechazo remoto explícito invalida caché sin revocar licencia local vigente");
+api.Status = HttpStatusCode.OK;
+result = await validation.ValidarAntesDeEntrarAsync();
+Check(result.Permitida && cache.Value is not null, "respuesta activa restablece caché tras rechazo anterior");
+Connectivity.Current.NetworkAccess = NetworkAccess.None;
+result = await validation.ValidarAntesDeEntrarAsync();
+Check(result.Permitida && result.Mensaje.Contains("24 horas"), "caché permite modo sin conexión dentro de la gracia");
+cache.Value = cache.Value! with { VerificadaUtc = DateTimeOffset.UtcNow.AddHours(-25) };
+Check(!(await validation.ValidarAntesDeEntrarAsync()).Permitida, "la caché vencida después de 24 horas no autoriza");
+Connectivity.Current.NetworkAccess = NetworkAccess.Internet;
 db.State = new ConfiguracionUsuario { LicenciaTipo = "Mensual", LicenciaVencimiento = DateTime.UtcNow.AddDays(-1) };
 result = await validation.ValidarAntesDeEntrarAsync();
 Check(result.Permitida && db.Remota is { Priorizar: true } && db.State.LicenciaVencimiento < DateTime.UtcNow, "remota activa permite acceso sin sobrescribir local vencida");
@@ -73,6 +87,7 @@ using (var retry = new SemaphoreSlim(1, 1))
 restored.SignOut();
 firebase.Email = AuthService.CorreoCuentaMaestra;
 await auth.SignInAsync(firebase.Email, "test", true);
+cache.Value = null;
 Connectivity.Current.NetworkAccess = NetworkAccess.None;
 result = await validation.ValidarAntesDeEntrarAsync();
 Check(result.Permitida && result.AdministradorSinNtp, "administrador offline conserva acceso");
@@ -83,11 +98,19 @@ Console.WriteLine("LicenciaRemotaChecks: pruebas superadas.");
 static void Check(bool condition, string name) { if (!condition) throw new Exception(name); }
 sealed class FakeClock : IRelojNtpService
 {
+    public DateTimeOffset Now { get; set; } = DateTimeOffset.UtcNow;
     public Task<DateTimeOffset> ObtenerHoraUtcAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(DateTimeOffset.UtcNow);
+        return Task.FromResult(Now);
     }
+}
+sealed class FakeLicenseCache : ILicenciaCacheService
+{
+    public LicenciaCacheRemota? Value { get; set; }
+    public Task<LicenciaCacheRemota?> ObtenerAsync(CancellationToken cancellationToken) => Task.FromResult(Value);
+    public Task GuardarAsync(LicenciaCacheRemota cache, CancellationToken cancellationToken) { Value = cache; return Task.CompletedTask; }
+    public Task LimpiarAsync(CancellationToken cancellationToken) { Value = null; return Task.CompletedTask; }
 }
 sealed class FirebaseHandler : HttpMessageHandler
 {

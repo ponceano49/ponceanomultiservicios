@@ -15,12 +15,12 @@ public class DatabaseService
     private bool _clientesInitialized;
     private bool _documentosInitialized;
     private LicenciaRemotaSesion? _licenciaRemota;
-    private sealed record LicenciaRemotaSesion(string UsuarioId, DateTime VencimientoUtc, bool PriorizarRemota, Func<bool> SesionActiva);
+    private sealed record LicenciaRemotaSesion(string UsuarioId, DateTime VencimientoUtc, bool PriorizarRemota, Func<bool> SesionActiva, string? NivelPlan, int? DuracionPlanMeses);
 
     public void LimpiarLicenciaRemota() => Volatile.Write(ref _licenciaRemota, null);
 
-    public void EstablecerLicenciaRemota(string usuarioId, DateTime vencimientoUtc, bool priorizarRemota, Func<bool> sesionActiva) =>
-        Volatile.Write(ref _licenciaRemota, new LicenciaRemotaSesion(usuarioId, vencimientoUtc, priorizarRemota, sesionActiva));
+    public void EstablecerLicenciaRemota(string usuarioId, DateTime vencimientoUtc, bool priorizarRemota, Func<bool> sesionActiva, string? nivelPlan = null, int? duracionPlanMeses = null) =>
+        Volatile.Write(ref _licenciaRemota, new LicenciaRemotaSesion(usuarioId, vencimientoUtc, priorizarRemota, sesionActiva, nivelPlan, duracionPlanMeses));
 
     private static bool LicenciaRemotaActiva(LicenciaRemotaSesion? remota, string usuarioId) => remota is not null &&
         remota.UsuarioId == usuarioId && remota.VencimientoUtc > DateTime.UtcNow && remota.SesionActiva();
@@ -500,6 +500,8 @@ public class DatabaseService
             (remota.PriorizarRemota || !LicenciaActiva(config)))
         {
             config.LicenciaTipo = "Remota";
+            config.NivelPlan = remota.NivelPlan;
+            config.DuracionPlanMeses = remota.DuracionPlanMeses;
             config.LicenciaVencimiento = remota.VencimientoUtc;
             config.FechaInicioPruebaUtc = null;
             config.FechaVencimientoPruebaUtc = null;

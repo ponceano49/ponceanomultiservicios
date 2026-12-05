@@ -28,7 +28,7 @@ namespace PonceanoFacturador.Services
         public Task SaveUserAsync(PonceanoFacturador.Models.UsuarioAutenticado user) => Task.CompletedTask;
         public Task<PonceanoFacturador.Models.ConfiguracionUsuario> ObtenerConfiguracionLicenciaSinActualizarAsync(string id) => Task.FromResult(State);
         public void LimpiarLicenciaRemota() => Remota = null;
-        public void EstablecerLicenciaRemota(string id, DateTime vencimiento, bool priorizar, Func<bool> sesionActiva) => Remota = sesionActiva() ? (id, vencimiento, priorizar) : null;
+        public void EstablecerLicenciaRemota(string id, DateTime vencimiento, bool priorizar, Func<bool> sesionActiva, string? nivelPlan = null, int? duracionPlanMeses = null) => Remota = sesionActiva() ? (id, vencimiento, priorizar) : null;
         public Task ActivarPruebaGratuitaAsync(string id, string hardware, DateTime inicio, DateTime fin) { TrialWrites++; return Task.CompletedTask; }
 #if DEBUG
         public Task ReiniciarPruebaDebugAsync(string id) => Task.CompletedTask;

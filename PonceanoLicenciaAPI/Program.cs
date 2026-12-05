@@ -23,8 +23,15 @@ else
     builder.Services.AddScoped<PostgresLicenciaRepository>();
     builder.Services.AddScoped<ILicenciaRepository>(services => services.GetRequiredService<PostgresLicenciaRepository>());
     builder.Services.AddScoped<IPayPalPaymentStore>(services => services.GetRequiredService<PostgresLicenciaRepository>());
+    builder.Services.AddScoped<IAdministracionLicenciasStore>(services => services.GetRequiredService<PostgresLicenciaRepository>());
+    builder.Services.AddScoped<INotificacionesLicenciaStore>(services => services.GetRequiredService<PostgresLicenciaRepository>());
+    builder.Services.AddScoped<ICorreoLicenciaSender, CorreoLicenciaSender>();
+    builder.Services.AddHostedService<NotificacionesLicenciaWorker>();
 }
 builder.Services.AddFirebaseIdTokenAuthentication(builder.Configuration);
+builder.Services.AddCors(options => options.AddPolicy("suscripcion-web", policy => policy
+    .WithOrigins("https://www.ponceanomultiservicios.com", "https://ponceanomultiservicios.com")
+    .AllowAnyHeader().WithMethods("GET", "POST", "OPTIONS")));
 builder.Services.AddHttpClient<PayPalVerifier>(client => client.Timeout = TimeSpan.FromSeconds(15))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpClient<PayPalPaymentsClient>(client => client.Timeout = TimeSpan.FromSeconds(20))
@@ -67,6 +74,7 @@ catch (Exception ex)
     Environment.ExitCode = 1;
     return;
 }
+app.UseCors("suscripcion-web");
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
@@ -79,6 +87,66 @@ app.Use(async (context, next) =>
 
 app.MapGet("/health/ready", () => Results.Ok(new { status = "ready" }));
 
+app.MapPost("/api/pagos/transferencia", async (HttpContext context, SolicitudTransferencia solicitud, IAdministracionLicenciasStore store, CancellationToken cancellationToken) =>
+{
+    if (!FirebaseAuthentication.TryGetVerifiedEmail(context.User, out var correo)) return Results.Forbid();
+    var uid = context.User.FindFirst("sub")?.Value;
+    var nombre = solicitud.NombreCompleto?.Trim();
+    var cedula = solicitud.Cedula?.Trim();
+    var telefono = solicitud.Telefono?.Trim();
+    var confirmacion = solicitud.NumeroConfirmacion?.Trim();
+    if (string.IsNullOrWhiteSpace(uid) || nombre is null || nombre.Length is < 2 or > 160 ||
+        cedula is null || cedula.Length is < 5 or > 32 || telefono is null || telefono.Length is < 8 or > 24 ||
+        confirmacion is null || !Regex.IsMatch(confirmacion, @"^[A-Za-z0-9-]{4,128}$", RegexOptions.CultureInvariant) ||
+        !CatalogoLicencias.EsPlanValido(solicitud.TipoPlan) || !CatalogoLicencias.EsDuracionValida(solicitud.DuracionMeses))
+        return Results.BadRequest(new { error = "Indique nombre, cédula, teléfono, número de confirmación, plan y duración válidos." });
+    try
+    {
+        var id = await store.CrearSolicitudTransferenciaAsync(uid, correo,
+            solicitud with { NombreCompleto = nombre, Cedula = cedula, Telefono = telefono, NumeroConfirmacion = confirmacion }, cancellationToken);
+        return Results.Accepted($"/api/pagos/transferencia/{id}", new { id, estado = "Pendiente" });
+    }
+    catch (SolicitudDuplicadaException)
+    {
+        return Results.Conflict(new { error = "Ese número de confirmación ya fue registrado." });
+    }
+    catch (UsuarioLicenciaConflictoException)
+    {
+        return Results.Conflict(new { error = "La cuenta ya está vinculada a otro correo. Contacta al soporte para revisar el cambio." });
+    }
+}).RequireAuthorization().RequireRateLimiting("licencia");
+
+app.MapGet("/api/admin/transferencias", async (HttpContext context, IAdministracionLicenciasStore store, CancellationToken cancellationToken) =>
+{
+    if (!EsAdministrador(context, app.Configuration)) return Results.Forbid();
+    return Results.Ok(await store.ListarSolicitudesTransferenciaAsync(cancellationToken));
+}).RequireAuthorization().RequireRateLimiting("licencia");
+
+app.MapGet("/api/admin/licencias", async (HttpContext context, IAdministracionLicenciasStore store, CancellationToken cancellationToken) =>
+{
+    if (!EsAdministrador(context, app.Configuration)) return Results.Forbid();
+    return Results.Ok(await store.ObtenerReporteAsync(cancellationToken));
+}).RequireAuthorization().RequireRateLimiting("licencia");
+
+app.MapPost("/api/admin/transferencias/{id:guid}/resolver", async (Guid id, ResolucionTransferencia resolucion, HttpContext context,
+    IAdministracionLicenciasStore store, CancellationToken cancellationToken) =>
+{
+    if (!EsAdministrador(context, app.Configuration)) return Results.Forbid();
+    try
+    {
+        var licencia = await store.ResolverSolicitudTransferenciaAsync(id, resolucion.Aprobar, cancellationToken);
+        return Results.Ok(new { estado = resolucion.Aprobar ? "Aprobada" : "Rechazada", licencia });
+    }
+    catch (SolicitudNoEncontradaException)
+    {
+        return Results.NotFound(new { error = "La solicitud no existe o ya fue resuelta." });
+    }
+    catch (TransaccionDuplicadaException)
+    {
+        return Results.Conflict(new { error = "El número de confirmación ya se utilizó." });
+    }
+}).RequireAuthorization().RequireRateLimiting("licencia");
+
 app.MapGet("/api/licencia/verificar", async (string? correo, HttpContext context, ILicenciaRepository repository, CancellationToken cancellationToken) =>
 {
     if (!FirebaseAuthentication.TryGetVerifiedEmail(context.User, out var identidad))
@@ -88,7 +156,7 @@ app.MapGet("/api/licencia/verificar", async (string? correo, HttpContext context
         return Results.Forbid();
     var licencia = await repository.BuscarAsync(identidad, cancellationToken);
     var estado = licencia is null ? "Pendiente" : licencia.FechaVencimiento <= DateTimeOffset.UtcNow ? "Vencido" : licencia.EstadoLicencia;
-    return Results.Ok(new { EstadoLicencia = estado, FechaVencimiento = licencia?.FechaVencimiento });
+    return Results.Ok(new { EstadoLicencia = estado, FechaVencimiento = licencia?.FechaVencimiento, TipoPlan = licencia?.TipoPlan, DuracionMeses = licencia?.DuracionMeses });
 }).RequireAuthorization().RequireRateLimiting("licencia");
 
 app.MapPost("/api/licencia/activar-manual", async (HttpContext context, ActivacionManual solicitud, ILicenciaRepository repository, CancellationToken cancellationToken) =>
@@ -212,7 +280,7 @@ app.MapPost("/api/pago/webhook", async (HttpRequest request, PayPalVerifier veri
                 logger.LogError("La captura de PayPal no coincide con la orden completada. Orden={Orden}; Captura={Captura}", orderId, captureId);
                 return Results.Ok(new { estado = "Pago recibido para revisión; no se activó la licencia." });
             }
-            pago = pago with { IdEvento = id.GetString() };
+            pago = pago with { IdEvento = id.GetString(), DetallesWebhook = root.GetRawText() };
             var procesado = await store.ProcesarPagoAsync(pago, cancellationToken);
             if (procesado is ResultadoProcesamientoPago.OrdenDesconocida or ResultadoProcesamientoPago.DatosNoCoinciden)
                 logger.LogError("Evento PayPal autenticado no conciliado. Resultado={Resultado}; Orden={Orden}; Captura={Captura}", procesado, orderId, captureId);
@@ -224,5 +292,10 @@ app.MapPost("/api/pago/webhook", async (HttpRequest request, PayPalVerifier veri
         }
     }
 }).RequireRateLimiting("webhook");
+
+static bool EsAdministrador(HttpContext context, IConfiguration configuration) =>
+    FirebaseAuthentication.TryGetVerifiedEmail(context.User, out var correo) &&
+    Correo.TryNormalizar(configuration["AdminEmail"], out var admin) &&
+    string.Equals(correo, admin, StringComparison.OrdinalIgnoreCase);
 
 app.Run();

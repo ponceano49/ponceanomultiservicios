@@ -266,8 +266,11 @@ public partial class FacturasPage : ContentPage, IShellToolbarActionPage
             {
                 var cliente = await _db.GetClienteByIdAsync(factura.ClienteId);
                 var correo = cliente?.Correo;
+                if (string.IsNullOrWhiteSpace(correo)) throw new InvalidOperationException("El cliente no tiene correo registrado.");
                 var adjuntos = new List<EmailAttachment> { new(path) };
-                var email = new EmailMessage($"Factura {factura.NCF}", "Adjuntamos su factura.", string.IsNullOrWhiteSpace(correo) ? Array.Empty<string>() : new[] { correo }) { Attachments = adjuntos };
+                var email = new EmailMessage($"Factura {factura.NCF}", "Adjuntamos su factura.", new[] { correo }) { Attachments = adjuntos };
+                if (await DisplayAlertAsync("Copia administrativa", "¿Deseas incluir una copia oculta de esta factura a ponceanofacturador@gmail.com?", "Sí", "No"))
+                    email.Bcc = new List<string> { "ponceanofacturador@gmail.com" };
                 await Email.Default.ComposeAsync(email);
             }
             else if (canal == canales[1])

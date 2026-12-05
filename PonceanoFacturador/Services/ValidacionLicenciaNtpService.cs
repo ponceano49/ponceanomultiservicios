@@ -85,6 +85,14 @@ public sealed class RelojNtpService(ILogger<RelojNtpService> logger) : IRelojNtp
 }
 
 public sealed record ResultadoValidacionLicenciaInicial(bool Permitida, string Mensaje, bool RequiereActivacionPrueba = false, DateTime? VenceUtc = null, bool AdministradorSinNtp = false, bool AccesoPruebaDebug = false);
+public sealed record LicenciaCacheRemota(string UsuarioId, DateTimeOffset Vencimiento, DateTimeOffset VerificadaUtc, string? TipoPlan);
+
+public interface ILicenciaCacheService
+{
+    Task<LicenciaCacheRemota?> ObtenerAsync(CancellationToken cancellationToken);
+    Task GuardarAsync(LicenciaCacheRemota cache, CancellationToken cancellationToken);
+    Task LimpiarAsync(CancellationToken cancellationToken);
+}
 
 public sealed class ValidacionLicenciaNtpService(
     AuthService auth,
@@ -92,8 +100,11 @@ public sealed class ValidacionLicenciaNtpService(
     IRelojNtpService relojNtp,
     LicenciaPruebaService licenciaPrueba,
     ILogger<ValidacionLicenciaNtpService> logger,
-    LicenciaRemotaService licenciaRemota)
+    LicenciaRemotaService licenciaRemota,
+    ILicenciaCacheService? licenciaCache = null)
 {
+    private static readonly TimeSpan GraciaSinConexion = TimeSpan.FromHours(24);
+    private const int MaxIntentosRemotos = 3;
     public const string MensajeSinConexion = "⚠️ SE REQUIERE CONEXIÓN A INTERNET PARA VALIDAR LA LICENCIA DE PONCEANO FACTURADOR";
     public const string MensajeLicenciaVencida = "⚠️ LICENCIA VENCIDA, FAVOR RENOVAR LA LICENCIA";
     public const string MensajeAdministradorSinNtp = "⚠️ Modo Administrador Offline activado (sin validación NTP, solo para gestión interna). La gestión centralizada de licencias aún no está disponible.";
@@ -120,7 +131,7 @@ public sealed class ValidacionLicenciaNtpService(
             : new(false, MensajeSinConexion);
 
         if (Connectivity.Current.NetworkAccess != NetworkAccess.Internet)
-            return SinHoraNtp();
+            return await UsarCacheSinConexionAsync(usuarioId, DateTimeOffset.UtcNow, cancellationToken) ?? SinHoraNtp();
 
         DateTimeOffset horaReal;
         try
@@ -130,7 +141,7 @@ public sealed class ValidacionLicenciaNtpService(
         catch (InvalidOperationException ex)
         {
             logger.LogWarning(ex, "No se pudo obtener la hora de internet para validar la licencia.");
-            return SinHoraNtp();
+            return await UsarCacheSinConexionAsync(usuarioId, DateTimeOffset.UtcNow, cancellationToken) ?? SinHoraNtp();
         }
 
         var usuario = auth.CurrentUser;
@@ -141,29 +152,60 @@ public sealed class ValidacionLicenciaNtpService(
         try
         {
             using var limiteRemoto = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            limiteRemoto.CancelAfter(TimeSpan.FromSeconds(8));
-            var token = await auth.ObtenerIdTokenActualizadoAsync(limiteRemoto.Token);
-            var remoto = await licenciaRemota.VerificarAsync(token, limiteRemoto.Token);
+            limiteRemoto.CancelAfter(TimeSpan.FromSeconds(5));
+            EstadoLicenciaRemota remoto = null!;
+            Exception? ultimoError = null;
+            for (var intento = 1; intento <= MaxIntentosRemotos; intento++)
+            {
+                try
+                {
+                    var token = await auth.ObtenerIdTokenActualizadoAsync(limiteRemoto.Token);
+                    remoto = await licenciaRemota.VerificarAsync(token, limiteRemoto.Token);
+                    ultimoError = null;
+                    break;
+                }
+                catch (Exception ex) when (EsFallaRemotaTransitoria(ex))
+                {
+                    ultimoError = ex;
+                    if (intento == MaxIntentosRemotos || limiteRemoto.IsCancellationRequested) throw;
+                    await Task.Delay(TimeSpan.FromMilliseconds(250 * intento), limiteRemoto.Token);
+                }
+            }
+            if (ultimoError is not null) throw ultimoError;
             cancellationToken.ThrowIfCancellationRequested();
             if (!ReferenceEquals(usuario, auth.CurrentUser))
                 throw new AuthException("La sesión cambió durante la verificación de licencia.");
             if (remoto.Estado == "Activo" && remoto.Vencimiento is DateTimeOffset vencimiento && vencimiento > horaReal)
             {
                 database.EstablecerLicenciaRemota(usuarioId, vencimiento.UtcDateTime,
-                    evaluacion.Estado != EstadoAccesoLicencia.Permitido, () => ReferenceEquals(usuario, auth.CurrentUser));
+                    evaluacion.Estado != EstadoAccesoLicencia.Permitido, () => ReferenceEquals(usuario, auth.CurrentUser), remoto.TipoPlan, remoto.DuracionMeses);
+                await GuardarCacheAsync(new LicenciaCacheRemota(usuarioId, vencimiento.ToUniversalTime(), horaReal.ToUniversalTime(), remoto.TipoPlan), cancellationToken);
                 if (evaluacion.Estado != EstadoAccesoLicencia.Permitido)
                     return new(true, string.Empty, VenceUtc: vencimiento.UtcDateTime);
+            }
+            else
+            {
+                await LimpiarCacheAsync(cancellationToken);
             }
             logger.LogInformation("Verificación remota de licencia completada: {Estado}.", remoto.Estado);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             logger.LogWarning("La verificación remota de licencia excedió el tiempo límite.");
+            var cacheResult = await UsarCacheSinConexionAsync(usuarioId, horaReal, cancellationToken);
+            if (cacheResult is not null) return cacheResult;
             aviso = "No se pudo consultar la licencia remota a tiempo; se mantiene la validación local.";
         }
-        catch (Exception ex) when (ex is HttpRequestException or AuthException or IOException or InvalidDataException or System.Text.Json.JsonException)
+        catch (Exception ex) when (EsFallaRemotaTransitoria(ex) || ex is HttpRequestException or AuthException or InvalidDataException or System.Text.Json.JsonException)
         {
             logger.LogWarning("No se pudo consultar la licencia remota: {Tipo}.", ex.GetType().Name);
+            if (ex is HttpRequestException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden })
+                await LimpiarCacheAsync(cancellationToken);
+            if (EsFallaRemotaTransitoria(ex))
+            {
+                var cacheResult = await UsarCacheSinConexionAsync(usuarioId, horaReal, cancellationToken);
+                if (cacheResult is not null) return cacheResult;
+            }
             aviso = "No se pudo consultar la licencia remota; se mantiene la validación local.";
         }
         if (!ReferenceEquals(usuario, auth.CurrentUser))
@@ -184,5 +226,52 @@ public sealed class ValidacionLicenciaNtpService(
             logger.LogInformation("Se bloqueó el inicio de {UsuarioId}: {Mensaje}", usuarioId, mensaje);
             return new(false, string.IsNullOrEmpty(aviso) ? mensaje : $"{mensaje}\n{aviso}");
         }
+    }
+
+    private static bool EsFallaRemotaTransitoria(Exception exception) => exception switch
+    {
+        HttpRequestException { StatusCode: null } => true,
+        HttpRequestException { StatusCode: System.Net.HttpStatusCode.RequestTimeout or System.Net.HttpStatusCode.TooManyRequests } => true,
+        HttpRequestException { StatusCode: { } status } when (int)status >= 500 => true,
+        IOException => true,
+        _ => false
+    };
+
+    private async Task<ResultadoValidacionLicenciaInicial?> UsarCacheSinConexionAsync(string usuarioId, DateTimeOffset horaConfiable, CancellationToken cancellationToken)
+    {
+        if (licenciaCache is null) return null;
+        try
+        {
+            var cache = await licenciaCache.ObtenerAsync(cancellationToken);
+            if (cache is null || cache.UsuarioId != usuarioId) return null;
+            if (horaConfiable < cache.VerificadaUtc || horaConfiable - cache.VerificadaUtc > GraciaSinConexion || cache.Vencimiento <= horaConfiable)
+            {
+                await LimpiarCacheAsync(cancellationToken);
+                return null;
+            }
+            logger.LogWarning("Se permite acceso temporal sin red para {UsuarioId}; licencia vence {VencimientoUtc}.", usuarioId, cache.Vencimiento);
+            return new(true, "Conexión no disponible: se usa la última licencia validada durante un máximo de 24 horas.", VenceUtc: cache.Vencimiento.UtcDateTime);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or InvalidOperationException or System.Security.Cryptography.CryptographicException)
+        {
+            logger.LogWarning("No se pudo leer la caché segura de licencias: {Tipo}.", ex.GetType().Name);
+            return null;
+        }
+    }
+
+    private async Task GuardarCacheAsync(LicenciaCacheRemota cache, CancellationToken cancellationToken)
+    {
+        if (licenciaCache is null) return;
+        try { await licenciaCache.GuardarAsync(cache, cancellationToken); }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or System.Security.Cryptography.CryptographicException)
+        { logger.LogWarning("No se pudo guardar la caché segura de licencias: {Tipo}.", ex.GetType().Name); }
+    }
+
+    private async Task LimpiarCacheAsync(CancellationToken cancellationToken)
+    {
+        if (licenciaCache is null) return;
+        try { await licenciaCache.LimpiarAsync(cancellationToken); }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or System.Security.Cryptography.CryptographicException)
+        { logger.LogWarning("No se pudo limpiar la caché segura de licencias: {Tipo}.", ex.GetType().Name); }
     }
 }

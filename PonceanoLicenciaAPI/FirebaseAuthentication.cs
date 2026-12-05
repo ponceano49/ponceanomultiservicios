@@ -18,6 +18,7 @@ public static class FirebaseAuthentication
         {
             options.Authority = issuer;
             options.Audience = projectId;
+            options.MapInboundClaims = false;
             options.RequireHttpsMetadata = true;
             options.TokenValidationParameters = new TokenValidationParameters
             {

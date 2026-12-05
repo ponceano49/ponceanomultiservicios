@@ -26,7 +26,7 @@ public sealed record OrdenPayPal(string Id, string Referencia, string Correo, Pl
 public sealed record OrdenPayPalCreada(string Id, string UrlAprobacion);
 public sealed record SolicitudOrdenPago(string? Plan);
 public sealed record PagoPayPalVerificado(string? IdEvento, string IdCaptura, string IdOrden, string Referencia,
-    string IdComerciante, decimal ImporteUsd, string Moneda);
+    string IdComerciante, decimal ImporteUsd, string Moneda, string? DetallesWebhook = null);
 public enum ResultadoProcesamientoPago { Activado, YaProcesado, OrdenDesconocida, DatosNoCoinciden }
 
 public interface IPayPalPaymentStore

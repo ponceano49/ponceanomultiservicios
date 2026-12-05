@@ -488,6 +488,8 @@ public partial class FacturaEditarPage : ContentPage, IDocumentoEditable
                 Subject = $"{asunto} {NcfEntry.Text}", Body = "Adjuntamos el documento. Responde a este correo con el documento firmado.",
                 To = new List<string> { cliente.Correo }, Attachments = new List<EmailAttachment> { new(path) }
             };
+            if (await DisplayAlertAsync("Copia administrativa", "¿Deseas incluir una copia oculta de esta factura a ponceanofacturador@gmail.com?", "Sí", "No"))
+                mensaje.Bcc = new List<string> { "ponceanofacturador@gmail.com" };
             await Email.Default.ComposeAsync(mensaje);
         }
         catch (Exception ex) { _logger.LogError(ex, "No se pudo preparar el correo de la factura."); MensajeLabel.Text = ex.Message; }

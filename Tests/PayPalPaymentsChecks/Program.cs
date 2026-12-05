@@ -58,6 +58,14 @@ var liveVerifier = new PayPalVerifier(new HttpClient(new PayPalHandler()), liveC
 Check(await liveVerifier.VerificarAsync(new HeaderDictionary(), webhookEvent.RootElement, CancellationToken.None) == ResultadoFirma.NoDisponible,
     "webhooks Live permanecen deshabilitados sin autorización explícita");
 
+foreach (var tipo in new[] { "Activada", "PorVencer", "Vencida" })
+{
+    using var message = CorreoLicenciaSender.CrearMensaje(configuration, new NotificacionLicencia(Guid.NewGuid(), "cliente@example.test", tipo, DateTimeOffset.UtcNow));
+    Check(message.To.Single().Address == "cliente@example.test" && message.Bcc.Single().Address == "ponceanofacturador@gmail.com", $"notificación {tipo} al cliente con copia administrativa");
+}
+using (var message = CorreoLicenciaSender.CrearMensaje(configuration, new NotificacionLicencia(Guid.NewGuid(), "ponceanofacturador@gmail.com", "Activada", DateTimeOffset.UtcNow)))
+    Check(message.To.Count == 1 && message.Bcc.Count == 0, "sin copia duplicada al administrador");
+
 Console.WriteLine("PayPalPaymentsChecks: pruebas superadas.");
 
 static void Check(bool condition, string name)
