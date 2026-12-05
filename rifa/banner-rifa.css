@@ -7,9 +7,17 @@
 .ponceano-rifa-button:hover { background: #a32020; color: #fff; }
 .ponceano-rifa-button:focus-visible { outline: 3px solid #f0b429; outline-offset: 4px; }
 .ponceano-rifa-image { text-align: center; }
-.ponceano-rifa-image img { display: block; width: 100%; max-height: 420px; object-fit: cover; border-radius: 1rem; }
+.ponceano-rifa-image img { display: block; width: 100%; max-height: 420px; aspect-ratio: 4 / 3; object-fit: contain; background: #edf2f7; border-radius: 1rem; }
 .ponceano-rifa-image img[hidden] { display: none; }
 .ponceano-rifa-image p { margin: 0; font-size: 1rem; }
+.ponceano-rifa-image .carousel-stage { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .5rem; }
+.ponceano-rifa-image figure { min-width: 0; margin: 0; }
+.ponceano-rifa-image figure:only-child { grid-column: 1 / -1; }
+.ponceano-rifa-image figcaption { margin-top: .35rem; font-weight: 650; }
+.ponceano-rifa-image button { border: 0; border-radius: .65rem; padding: .5rem .85rem; color: #003b7a; background: #e7f0fb; font: inherit; font-weight: 700; cursor: pointer; }
+.ponceano-rifa-image .carousel-stage button { font-size: 1.5rem; }
+.ponceano-rifa-image .carousel-pause { margin-top: .75rem; }
+.ponceano-rifa-image button:focus-visible { outline: 3px solid #f0b429; outline-offset: 3px; }
 @keyframes ponceano-rifa-entrada { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
 @media (max-width: 700px) { .ponceano-rifa-banner { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .ponceano-rifa-banner { animation: none; } }

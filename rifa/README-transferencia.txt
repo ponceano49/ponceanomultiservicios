@@ -23,7 +23,7 @@ PRUEBAS ANTES DE ABRIR VENTAS
 - Elimina datos de prueba solo después de comprobar el resultado.
 
 GALERÍA DE FOTOS
-- La galería y el banner usan la lista fotos-rifa.js y las imágenes de fotos-vehiculo. Si la lista está vacía, el banner intenta consultar fotos_vehiculo en Supabase.
+- La página principal y la página de la rifa muestran un carrusel con controles manuales, pausa y avance automático cada cinco segundos. Usan la lista fotos-rifa.js y las imágenes de fotos-vehiculo. Si la lista está vacía, el banner intenta consultar fotos_vehiculo en Supabase.
 - La lista contiene ocho posiciones, incluyendo imágenes repetidas. Para cambiar el orden o las fotos, actualiza esa lista y publica los archivos de nuevo.
 - La administración de la galería desde el panel todavía no está disponible; requiere implementar y verificar Storage y sus políticas de acceso.
 

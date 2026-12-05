@@ -1,23 +1,21 @@
 (() => {
   const configUrl = new URL('runtime-config.json', document.currentScript.src);
   const photosScriptUrl = new URL('fotos-rifa.js', document.currentScript.src);
+  const carouselScriptUrl = new URL('carrusel-rifa.js', document.currentScript.src);
+  const loadScript = url => new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = url.href;
+    script.onload = resolve;
+    script.onerror = () => reject(new Error(`No se pudo cargar ${url.pathname}.`));
+    document.head.append(script);
+  });
   async function loadBannerPhoto() {
-    if (!Array.isArray(window.fotosRifa)) {
-      await new Promise((resolve, reject) => {
-        const script = document.createElement('script');
-        script.src = photosScriptUrl.href;
-        script.onload = resolve;
-        script.onerror = () => reject(new Error('No se pudo cargar la lista de fotos del banner.'));
-        document.head.append(script);
-      });
-    }
+    if (!Array.isArray(window.fotosRifa)) await loadScript(photosScriptUrl);
     if (Array.isArray(window.fotosRifa) && window.fotosRifa.length) {
+      if (typeof window.mostrarCarruselRifa !== 'function') await loadScript(carouselScriptUrl);
+      if (typeof window.mostrarCarruselRifa !== 'function') throw new Error('No se pudo iniciar el carrusel del banner.');
       const image = document.getElementById('ponceano-rifa-photo');
-      const message = document.getElementById('ponceano-rifa-photo-message');
-      image.alt = window.fotosRifa[0].descripcion;
-      image.addEventListener('load', () => { image.hidden = false; message.hidden = true; }, { once: true });
-      image.addEventListener('error', () => { console.error('No se pudo cargar la foto del vehículo.'); message.textContent = 'No se pudo cargar la foto del vehículo.'; }, { once: true });
-      image.src = window.fotosRifa[0].url_foto;
+      window.mostrarCarruselRifa(image.parentElement, window.fotosRifa);
       return;
     }
     console.warn('No se cargó la lista de fotos publicada; se consultará Supabase para el banner.');
@@ -40,5 +38,9 @@
     image.addEventListener('error', () => { console.error('No se pudo cargar la foto del vehículo.'); }, { once: true });
     image.src = imageUrl.href;
   }
-  loadBannerPhoto().catch(error => console.error('Banner de rifa:', error));
+  loadBannerPhoto().catch(error => {
+    console.error('Banner de rifa:', error);
+    const message = document.getElementById('ponceano-rifa-photo-message');
+    if (message) message.textContent = 'La galería de fotos no está disponible en este momento.';
+  });
 })();
