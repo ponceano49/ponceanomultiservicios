@@ -12,15 +12,13 @@
       const config = await response.json();
       if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(config.supabaseUrl || '') || !String(config.supabaseAnonKey || '').startsWith('sb_publishable_')) throw new Error('Configuración de Supabase inválida. Nunca uses service_role en el navegador.');
       if (!window.supabase?.createClient) throw new Error('No se pudo cargar Supabase JS.');
-      if (typeof config.adminEmail !== 'string' || !config.adminEmail.trim()) throw new Error('Configura adminEmail con el correo de la cuenta autorizada en runtime-config.json.');
       const client = window.supabase.createClient(config.supabaseUrl, config.supabaseAnonKey);
       $('login-form').addEventListener('submit', async event => {
         event.preventDefault();
         $('login-button').disabled = true;
         status('Verificando acceso…');
         try {
-          if ($('admin-user').value.trim() !== 'ponceanoadmin') throw new Error('Usuario o contraseña incorrectos');
-          const { data: login, error } = await client.auth.signInWithPassword({ email: config.adminEmail.trim(), password: $('admin-password').value });
+          const { data: login, error } = await client.auth.signInWithPassword({ email: $('admin-email').value.trim(), password: $('admin-password').value });
           $('admin-password').value = '';
           if (error || !login?.user) {
             console.error('Falló el inicio de sesión en Supabase', error);

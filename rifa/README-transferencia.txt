@@ -10,8 +10,8 @@ PASOS PARA CONFIGURAR SUPABASE
 1. Haz una copia de seguridad de la base y confirma que public.compradores y public.boletos son tablas dedicadas a esta rifa. La migración revoca permisos directos anon/authenticated a esas dos tablas; esto podría afectar otra integración que las use directamente.
 2. Revisa rifa-transferencia.sql y pruébalo primero en un proyecto Supabase de prueba. Abortará si detecta duplicados activos o UUID de admin_uid sin cuenta Auth.
 3. Se conserva el administrador existente. Si necesitas añadir otro, registra su UUID de Auth en public.rifa_admins.admin_uid respetando el esquema de id existente. Consulta PRUEBAS-transferencia.txt en la carpeta Rifa del workspace.
-4. Configura runtime-config.json solo con supabaseUrl, la clave sb_publishable_ y adminEmail. Este archivo es público. Nunca pongas aquí PAYPAL_SECRET, service_role ni contraseñas.
-5. Publica los archivos HTML, CSS y JS en /rifa/ por HTTPS, configura los valores públicos reales en runtime-config.json y entra en admin-login.html.
+4. Configura runtime-config.json solo con supabaseUrl y la clave sb_publishable_. Este archivo es público. Nunca pongas aquí PAYPAL_SECRET, service_role ni contraseñas.
+5. Publica los archivos HTML, CSS y JS en /rifa/ por HTTPS, configura los valores públicos reales en runtime-config.json y entra en admin-login.html con el correo de Supabase Auth.
 6. Desde el panel, configura precio, moneda, cantidad, fecha del sorteo, datos bancarios y contacto. Mantén desmarcada la publicación hasta verificar todo; después marca Publicar/abrir y guarda.
 
 PRUEBAS ANTES DE ABRIR VENTAS
