@@ -50,9 +50,9 @@ textarea { min-height: 5rem; resize: vertical; }
 .gallery figcaption { padding: .3rem .1rem; font-weight: 650; }
 .ticket-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(3.35rem, 1fr)); gap: .4rem; max-height: 20rem; overflow: auto; padding: .2rem; }
 .ticket { padding: .5rem .25rem; border: 1px solid var(--line); border-radius: .45rem; color: var(--ink); background: #fff; font-variant-numeric: tabular-nums; }
-.ticket.available:hover, .ticket.selected { border-color: var(--blue); background: #e7f0fb; color: var(--blue-dark); }
-.ticket.reserved { color: #756000; background: #fff4cf; border-color: #e7ce70; }
-.ticket.confirmed { color: #53606e; background: #edf0f3; }
+
+.ticket.reservado { color: #756000; background: #fff4cf; border-color: #e7ce70; }
+.ticket.pagado { color: #53606e; background: #edf0f3; }
 .ticket:disabled { cursor: not-allowed; opacity: .78; }
 .choice-row { display: flex; flex-wrap: wrap; gap: .7rem; margin: .5rem 0 1rem; }
 .choice-row label { display: inline-flex; gap: .45rem; align-items: center; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: .6rem; background: #fff; }

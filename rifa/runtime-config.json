@@ -1,5 +1,5 @@
 {
-  "supabaseUrl": "https://TU-PROYECTO.supabase.co",
-  "supabaseAnonKey": "sb_publishable_TU_CLAVE_PUBLICABLE",
-  "paypalClientId": "TU_CLIENT_ID_PUBLICO"
+  "supabaseUrl": "https://lsgixnehbvzutfmniehc.supabase.co",
+  "supabaseAnonKey": "sb_publishable_bCbtyxwTu2FIsbLOrgNLAg_jsLNrI9l",
+  "adminEmail": "CORREO_DE_ADMINISTRADOR"
 }

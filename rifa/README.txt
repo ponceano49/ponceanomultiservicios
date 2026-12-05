@@ -1,16 +1,17 @@
-RIFA PONCEANO - ACCESO Y BANNER
+RIFA PONCEANO - TRANSFERENCIA BANCARIA
 
-La rifa es independiente del facturador. No se ha desplegado ni se ha probado con Supabase o PayPal de producción. No aceptes pagos reales hasta completar la configuración y las pruebas descritas en C:\Facturador\PonceanoFacturador\Rifa\README.txt.
+La rifa es independiente del facturador. Esta versión ofrece únicamente pago por transferencia, con confirmación manual del administrador. No abras ventas hasta ejecutar y verificar la migración rifa-transferencia.sql en el proyecto Supabase correcto.
 
-ACCESO DE ADMINISTRADOR
-- Publica admin-login.html, admin-login.js, admin-rifa.html, admin-rifa.js, rifa.html, rifa.js, rifa.css y runtime-config.json juntos en /rifa/.
-- En runtime-config.json agrega la propiedad "adminEmail" con el correo de la cuenta administradora de Supabase Auth. Este archivo es público: no incluyas allí contraseñas, secretos de PayPal ni claves service_role. El formulario utiliza el usuario ponceanoadmin y la contraseña de esa cuenta.
-- Crea la cuenta de Supabase Auth y autoriza su UUID en public.rifa_admins. La contraseña se configura directamente en Supabase Auth, nunca en los archivos de la página.
-- La página pública enlaza al formulario admin-login.html. El acceso directo al panel sin sesión redirige a la rifa. La protección real depende de aplicar y verificar rifa-schema.sql y sus políticas RLS en el proyecto Supabase correcto; ocultar el panel en el navegador no protege por sí solo los datos.
-- El administrador puede subir fotos JPG, PNG o WebP de hasta 5 MB, reordenarlas, sustituirlas y eliminarlas. La primera foto de la galería se usa en el banner.
+PUBLICACIÓN Y CONFIGURACIÓN
+- Publica admin-login.html, admin-login.js, admin-rifa.html, admin-rifa-transfer.js, rifa.html, rifa-transfer.js, rifa.css, banner-rifa.js y banner-rifa.css junto con el runtime-config.json público en /rifa/.
+- runtime-config.json solo lleva supabaseUrl, supabaseAnonKey publicable y adminEmail. No incluyas contraseñas, PAYPAL_SECRET, service_role ni otros secretos.
+- La página pública enlaza a admin-login.html. El UUID del administrador de Supabase Auth debe estar en public.rifa_admins.admin_uid; el acceso al panel y sus RPC se verifican en el servidor.
+- Revisa y prueba rifa-transferencia.sql en un proyecto de prueba. El script revoca acceso directo de anon/authenticated a compradores y boletos, crea RPC protegidas y el índice único. Confirma que esas tablas pertenecen a la rifa y revisa que revocar esos permisos no afecte otra integración del proyecto.
+- Se conservan los administradores existentes. Si autorizas otro, registra su UUID de Auth en public.rifa_admins.admin_uid respetando el esquema de id existente.
+- Inicia sesión, configura precio, cantidad de boletos, sorteo y datos bancarios en el panel. La página permanece cerrada hasta guardar la configuración marcada como publicada.
+- Las reservas no vencen automáticamente: el administrador debe confirmar el depósito o cancelar/liberar la reserva. Verifica los pagos en el banco antes de confirmarlos.
+- runtime-config.json del repositorio contiene solo marcadores de posición. Sustitúyelos por URL, clave publicable y correo de administrador antes de desplegar; no subas el runtime-config.json local con secretos.
 
-BANNER DE LA PÁGINA PRINCIPAL
-- El banner está integrado en la copia local de C:\Users\ponce\Desktop\Pagina Web\index.html; no se ha publicado en Internet.
-- Publica index.html junto con los archivos web de esta carpeta en /rifa/. El banner usa la primera foto de la galería de Supabase; si no hay foto, muestra un aviso. No publiques rifa-schema.sql ni este README como archivos web.
-- El archivo runtime-config.json contiene valores de ejemplo y requiere configuración pública válida. La Edge Function y sus secretos deben desplegarse por separado como se indica en el README del paquete original.
-- El sitio debe servirse por HTTPS; prueba el banner, el inicio de sesión, autorización, cierre de sesión y galería en un entorno de prueba antes de publicar.
+BANNER
+- El banner está integrado en index.html y enlaza a rifa/rifa.html. La publicación del repositorio no implica que la rifa esté activa; primero configura Supabase y prueba con datos de prueba.
+- Sirve el sitio por HTTPS. No publiques scripts SQL ni este README como páginas del sitio.

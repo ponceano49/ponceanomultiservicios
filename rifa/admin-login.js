@@ -19,16 +19,26 @@
         $('login-button').disabled = true;
         status('Verificando acceso…');
         try {
-          if ($('admin-user').value.trim() !== 'ponceanoadmin') throw new Error('Usuario o contraseña incorrectos.');
+          if ($('admin-user').value.trim() !== 'ponceanoadmin') throw new Error('Usuario o contraseña incorrectos');
           const { data: login, error } = await client.auth.signInWithPassword({ email: config.adminEmail.trim(), password: $('admin-password').value });
           $('admin-password').value = '';
-          if (error || !login.user) throw new Error('Usuario o contraseña incorrectos, o no se pudo iniciar sesión.');
-          const { data: admin, error: adminError } = await client.from('rifa_admins').select('user_id').eq('user_id', login.user.id).maybeSingle();
-          if (adminError || !admin) {
+          if (error || !login?.user) {
+            console.error('Falló el inicio de sesión en Supabase', error);
+            if (error?.code === 'invalid_credentials') throw new Error('Usuario o contraseña incorrectos');
+            throw new Error('No se pudo iniciar sesión. Revisa la conexión y la configuración de Supabase.');
+          }
+          const { data: isAdmin, error: adminError } = await client.rpc('rifa_es_admin');
+          if (adminError || isAdmin !== true) {
             const { error: signOutError } = await client.auth.signOut();
-            if (signOutError) throw signOutError;
-            if (adminError) throw adminError;
-            throw new Error('Esta cuenta no está autorizada para administrar la rifa.');
+            if (signOutError) {
+              console.error('No se pudo cerrar la sesión', signOutError);
+              throw new Error('No se pudo cerrar la sesión después de verificar el acceso. Cierra sesión antes de continuar.');
+            }
+            if (adminError || isAdmin !== false) {
+              console.error('Falló la verificación de administrador', adminError);
+              throw new Error('El inicio de sesión fue correcto, pero no se pudo verificar el permiso de administrador.');
+            }
+            throw new Error('Tu cuenta no tiene permisos de administrador para acceder a este panel');
           }
           location.replace('admin-rifa.html');
         } catch (error) {

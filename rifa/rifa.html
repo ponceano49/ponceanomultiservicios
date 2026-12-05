@@ -7,7 +7,7 @@
   <title>Rifa | Ponceano Multiservicios</title>
   <link rel="stylesheet" href="rifa.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script defer src="rifa.js"></script>
+  <script defer src="rifa-transfer.js"></script>
 </head>
 <body>
   <nav class="topbar" aria-label="Navegación"><a href="https://ponceanomultiservicios.com">Ponceano Multiservicios</a><a href="admin-login.html">Administración</a></nav>
@@ -16,8 +16,8 @@
     <div id="status" class="notice status-line" role="status" aria-live="polite">Cargando información de la rifa…</div>
     <section class="card" aria-labelledby="gallery-title"><h2 id="gallery-title">Conoce el vehículo</h2><div id="gallery" class="gallery"><p class="muted">Las fotos se mostrarán aquí.</p></div></section>
     <section class="card" aria-labelledby="vehicle-title"><h2 id="vehicle-title">Detalles de la rifa</h2><div id="raffle-details" class="grid"><p class="muted">Cargando detalles…</p></div></section>
-    <section class="card" aria-labelledby="progress-title"><h2 id="progress-title">Progreso de la rifa</h2><p id="progress-copy" class="progress-copy">Boletos vendidos: — de — — —% completado</p><div class="progress-track" role="progressbar" aria-label="Progreso de boletos vendidos" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="progress-value" class="progress-value"></div></div><p id="goal-copy" class="progress-copy">Meta para confirmar la rifa: —%</p><div id="deadline-notice" class="notice notice-warning hidden"></div><div id="winner-notice" class="notice notice-success hidden"></div></section>
-    <section id="registration-section" class="card" aria-labelledby="registration-title"><h2 id="registration-title">Registra tus datos y elige tus boletos</h2><form id="registration-form" novalidate>
+    <section class="card" aria-labelledby="progress-title"><h2 id="progress-title">Disponibilidad</h2><p id="progress-copy" class="progress-copy">Boletos pagados: — de —</p><p id="availability-copy" class="progress-copy">Cargando disponibilidad…</p><div class="progress-track" role="progressbar" aria-label="Progreso de boletos pagados" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="progress-value" class="progress-value"></div></div></section>
+    <section id="registration-section" class="card hidden" aria-labelledby="registration-title"><h2 id="registration-title">Registra tus datos y elige tus boletos</h2><form id="registration-form" novalidate>
       <div class="form-grid">
         <div class="field"><label for="full-name">Nombre completo *</label><input id="full-name" name="fullName" autocomplete="name" maxlength="160" required></div>
         <div class="field"><label for="identity">Cédula de identidad *</label><input id="identity" name="identity" autocomplete="off" maxlength="32" required></div>
@@ -30,8 +30,8 @@
       <h3>¿Cómo quieres elegir tus números?</h3>
       <div class="choice-row"><label><input type="radio" name="selectionMode" value="automatic" checked> Asignación automática</label><label><input type="radio" name="selectionMode" value="manual"> Elegir en la cuadrícula</label></div>
       <div id="automatic-panel" class="field"><label for="ticket-count">Cantidad de boletos</label><input id="ticket-count" type="number" min="1" max="100" value="1" inputmode="numeric"></div>
-      <div id="manual-panel" class="hidden"><p class="hint">Elige los números disponibles. Los que están en proceso o confirmados no se pueden seleccionar.</p><div id="ticket-grid" class="ticket-grid" aria-label="Números de boletos"></div><p id="selection-copy" class="hint">No has seleccionado números.</p></div>
-      <div class="choice-row"><label><input type="radio" name="paymentMethod" value="paypal" checked> 💳 PayPal / tarjeta</label><label><input type="radio" name="paymentMethod" value="transfer"> 🏦 Transferencia bancaria</label></div>
+      <div id="manual-panel" class="hidden"><p class="hint">Elige números disponibles. Reservados o pagados no se pueden seleccionar.</p><div id="ticket-grid" class="ticket-grid" aria-label="Números de boletos"></div><p id="selection-copy" class="hint">No has seleccionado números.</p><div id="ticket-pager" class="form-actions hidden"><button id="previous-page" class="button-secondary" type="button">Anterior</button><span id="page-copy" class="hint"></span><button id="next-page" class="button-secondary" type="button">Siguiente</button></div></div>
+      <div class="notice"><strong>🏦 Pago únicamente por transferencia bancaria.</strong> El administrador confirmará manualmente tu pago al verificar el depósito. No envíes dinero hasta comprobar los datos de la cuenta publicados arriba.</div>
       <div class="notice"><strong>Privacidad:</strong> usaremos tus datos para gestionar la reserva, verificar el pago y comunicar el resultado de la rifa. La cédula no se mostrará públicamente.</div>
       <div class="field"><label><input type="checkbox" name="privacyConsent" required> Acepto el uso de mis datos para administrar mi participación y el pago.</label></div>
       <div class="form-actions"><button id="reserve-button" class="button-primary" type="submit">Continuar con la reserva</button></div>
