@@ -22,6 +22,11 @@ PRUEBAS ANTES DE ABRIR VENTAS
 - Como administrador, confirma una transferencia de prueba y libera otra; verifica que el estado y la disponibilidad cambian correctamente.
 - Elimina datos de prueba solo después de comprobar el resultado.
 
+GALERÍA DE FOTOS
+- La galería y el banner usan la lista fotos-rifa.js y las imágenes de fotos-vehiculo. Si la lista está vacía, el banner intenta consultar fotos_vehiculo en Supabase.
+- La lista contiene ocho posiciones, incluyendo imágenes repetidas. Para cambiar el orden o las fotos, actualiza esa lista y publica los archivos de nuevo.
+- La administración de la galería desde el panel todavía no está disponible; requiere implementar y verificar Storage y sus políticas de acceso.
+
 LIMITACIONES CONOCIDAS
 - Cada boleto reservado permanece reservado hasta confirmarlo o cancelarlo desde el panel; no hay expiración automática.
 - Se almacenan datos personales. Revisa obligaciones de privacidad, retención y acceso antes de publicar.

@@ -76,27 +76,15 @@
     }
   }
 
-  async function loadGallery() {
+  function loadGallery() {
     const root = $('gallery');
-    const { data, error } = await state.client.from('fotos_vehiculo').select('id,descripcion,url_foto').order('created_at');
-    if (error) {
+    try {
+      if (typeof window.mostrarCarruselRifa !== 'function' || !Array.isArray(window.fotosRifa)) throw new Error('No se pudo cargar el carrusel o la lista de fotos.');
+      window.mostrarCarruselRifa(root, window.fotosRifa);
+    } catch (error) {
       root.textContent = 'La galería de fotos no está disponible en este momento.';
-      console.error('No se pudo consultar fotos_vehiculo', error);
-      return;
+      console.error('No se pudo cargar la galería de fotos', error);
     }
-    root.replaceChildren();
-    if (!data?.length) { root.textContent = 'Las fotos del vehículo se publicarán aquí.'; return; }
-    for (const photo of data) {
-      let imageUrl;
-      try { imageUrl = new URL(photo.url_foto); }
-      catch { console.warn('Se omitió una URL de foto inválida.'); continue; }
-      if (!['https:', 'http:'].includes(imageUrl.protocol)) continue;
-      const figure = document.createElement('figure');
-      const image = document.createElement('img'); image.src = imageUrl.href; image.alt = photo.descripcion || 'Vehículo de la rifa'; image.loading = 'lazy';
-      const caption = document.createElement('figcaption'); caption.textContent = photo.descripcion || 'Vehículo';
-      figure.append(image, caption); root.append(figure);
-    }
-    if (!root.childElementCount) root.textContent = 'No hay fotos disponibles.';
   }
 
   async function loadTicketPage() {
@@ -197,7 +185,8 @@
       $('manual-panel').classList.toggle('hidden', !manual); $('automatic-panel').classList.toggle('hidden', manual);
       if (manual) { state.page = 1; await loadTicketPage(); }
     }));
-    try { await connect(); await loadInfo(); await loadGallery(); setInterval(() => loadInfo().catch(error => console.error('No se pudo actualizar la información de la rifa', error)), 30000); }
+    loadGallery();
+    try { await connect(); await loadInfo(); setInterval(() => loadInfo().catch(error => console.error('No se pudo actualizar la información de la rifa', error)), 30000); }
     catch (error) { console.error('No se pudo iniciar la página de la rifa', error); setStatus(error.message || 'No se pudo cargar la rifa.', 'error'); $('registration-section').classList.add('hidden'); }
   });
 })();

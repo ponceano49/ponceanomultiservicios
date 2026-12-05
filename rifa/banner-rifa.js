@@ -1,6 +1,26 @@
 (() => {
   const configUrl = new URL('runtime-config.json', document.currentScript.src);
+  const photosScriptUrl = new URL('fotos-rifa.js', document.currentScript.src);
   async function loadBannerPhoto() {
+    if (!Array.isArray(window.fotosRifa)) {
+      await new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = photosScriptUrl.href;
+        script.onload = resolve;
+        script.onerror = () => reject(new Error('No se pudo cargar la lista de fotos del banner.'));
+        document.head.append(script);
+      });
+    }
+    if (Array.isArray(window.fotosRifa) && window.fotosRifa.length) {
+      const image = document.getElementById('ponceano-rifa-photo');
+      const message = document.getElementById('ponceano-rifa-photo-message');
+      image.alt = window.fotosRifa[0].descripcion;
+      image.addEventListener('load', () => { image.hidden = false; message.hidden = true; }, { once: true });
+      image.addEventListener('error', () => { console.error('No se pudo cargar la foto del vehículo.'); message.textContent = 'No se pudo cargar la foto del vehículo.'; }, { once: true });
+      image.src = window.fotosRifa[0].url_foto;
+      return;
+    }
+    console.warn('No se cargó la lista de fotos publicada; se consultará Supabase para el banner.');
     const response = await fetch(configUrl, { cache: 'no-store' });
     if (!response.ok) throw new Error('No se pudo cargar la configuración de la rifa.');
     const config = await response.json();

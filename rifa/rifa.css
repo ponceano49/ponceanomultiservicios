@@ -43,11 +43,13 @@ textarea { min-height: 5rem; resize: vertical; }
 .progress-track { height: 1rem; overflow: hidden; border-radius: 999px; background: #e5eaf0; }
 .progress-value { height: 100%; width: 0; background: linear-gradient(90deg, var(--blue), #4ca4ed); transition: width .25s ease; }
 .progress-copy { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .3rem 1rem; margin: .55rem 0; font-weight: 700; }
-.gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: .75rem; }
-.gallery figure { margin: 0; }
-.gallery button { width: 100%; padding: 0; overflow: hidden; background: #edf2f7; border-radius: .65rem; }
-.gallery img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
-.gallery figcaption { padding: .3rem .1rem; font-weight: 650; }
+.gallery figure { margin: 0; min-width: 0; }
+.carousel-stage { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .75rem; }
+.carousel-stage figure:only-child { grid-column: 1 / -1; }
+.carousel-stage button { font-size: 1.5rem; padding: .5rem .85rem; }
+.gallery img { display: block; width: 100%; max-height: 32rem; aspect-ratio: 4 / 3; object-fit: contain; background: #edf2f7; border-radius: .65rem; }
+.gallery figcaption { padding: .3rem .1rem; font-weight: 650; text-align: center; }
+.carousel-pause { display: block; margin: .75rem auto 0; }
 .ticket-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(3.35rem, 1fr)); gap: .4rem; max-height: 20rem; overflow: auto; padding: .2rem; }
 .ticket { padding: .5rem .25rem; border: 1px solid var(--line); border-radius: .45rem; color: var(--ink); background: #fff; font-variant-numeric: tabular-nums; }
 
