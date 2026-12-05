@@ -98,7 +98,7 @@ public sealed class NotificacionesLicenciaWorker(IServiceScopeFactory scopeFacto
 
     private async Task ProcesarLoteAsync(CancellationToken cancellationToken)
     {
-        using var scope = scopeFactory.CreateScope();
+        await using var scope = scopeFactory.CreateAsyncScope();
         var store = scope.ServiceProvider.GetRequiredService<INotificacionesLicenciaStore>();
         var sender = scope.ServiceProvider.GetRequiredService<ICorreoLicenciaSender>();
         await store.PrepararNotificacionesAsync(cancellationToken);

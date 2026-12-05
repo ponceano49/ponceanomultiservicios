@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using PonceanoLicenciaAPI;
 
@@ -66,6 +67,18 @@ foreach (var tipo in new[] { "Activada", "PorVencer", "Vencida" })
 using (var message = CorreoLicenciaSender.CrearMensaje(configuration, new NotificacionLicencia(Guid.NewGuid(), "ponceanofacturador@gmail.com", "Activada", DateTimeOffset.UtcNow)))
     Check(message.To.Count == 1 && message.Bcc.Count == 0, "sin copia duplicada al administrador");
 
+var services = new ServiceCollection();
+services.AddScoped<INotificacionesLicenciaStore, AsyncNotificationStore>();
+services.AddScoped<ICorreoLicenciaSender, TestNotificationSender>();
+await using (var provider = services.BuildServiceProvider())
+{
+    var worker = new NotificacionesLicenciaWorker(provider.GetRequiredService<IServiceScopeFactory>(), NullLogger<NotificacionesLicenciaWorker>.Instance);
+    await worker.StartAsync(CancellationToken.None);
+    await AsyncNotificationStore.Disposed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    await worker.StopAsync(CancellationToken.None);
+    Check(AsyncNotificationStore.Disposed.Task.IsCompletedSuccessfully, "el worker libera de forma asíncrona el repositorio");
+}
+
 Console.WriteLine("PayPalPaymentsChecks: pruebas superadas.");
 
 static void Check(bool condition, string name)
@@ -102,4 +115,19 @@ sealed class PayPalHandler : HttpMessageHandler
     {
         Content = new StringContent(content, System.Text.Encoding.UTF8, "application/json")
     };
+}
+
+sealed class AsyncNotificationStore : INotificacionesLicenciaStore, IAsyncDisposable
+{
+    public static TaskCompletionSource Disposed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public Task PrepararNotificacionesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task<IReadOnlyList<NotificacionLicencia>> TomarPendientesAsync(int limite, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<NotificacionLicencia>>([]);
+    public Task MarcarEnviadaAsync(Guid id, CancellationToken cancellationToken) => throw new InvalidOperationException("No hay notificaciones pendientes en esta prueba.");
+    public Task ReintentarAsync(Guid id, CancellationToken cancellationToken) => throw new InvalidOperationException("No hay notificaciones pendientes en esta prueba.");
+    public ValueTask DisposeAsync() { Disposed.TrySetResult(); return ValueTask.CompletedTask; }
+}
+
+sealed class TestNotificationSender : ICorreoLicenciaSender
+{
+    public Task EnviarAsync(NotificacionLicencia notificacion, CancellationToken cancellationToken) => throw new InvalidOperationException("No hay notificaciones pendientes en esta prueba.");
 }
