@@ -16,6 +16,7 @@ public class DocumentoEmpleado
     public string NombreArchivo { get; set; } = string.Empty;
     public string RutaArchivo { get; set; } = string.Empty;
     public string TipoContenido { get; set; } = string.Empty;
+    public string CategoriaDocumento { get; set; } = "Otros documentos";
     public long TamanoBytes { get; set; }
     public DateTime FechaCreacionUtc { get; set; }
 }

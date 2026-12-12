@@ -24,7 +24,15 @@ public class Empleado
     public string Direccion { get; set; } = string.Empty;
     public string Telefono { get; set; } = string.Empty;
     public string Correo { get; set; } = string.Empty;
+    public DateTime? FechaNacimiento { get; set; }
+    public string EstadoCivil { get; set; } = "Soltero";
+    public string GrupoSanguineo { get; set; } = string.Empty;
+    public int PersonasCargo { get; set; }
+    public string NombreContactoEmergencia { get; set; } = string.Empty;
+    public string ParentescoEmergencia { get; set; } = string.Empty;
+    public string TelefonoEmergencia { get; set; } = string.Empty;
     public DateTime FechaIngreso { get; set; }
+    public DateTime? FechaSalida { get; set; }
     public string Cargo { get; set; } = string.Empty;
     public string Departamento { get; set; } = string.Empty;
 
@@ -39,9 +47,16 @@ public class Empleado
     }
 
     public string TipoContrato { get; set; } = "Indefinido";
+    public string RegimenPago { get; set; } = "Mensual";
+    public string BancoNombre { get; set; } = string.Empty;
+    public string NumeroCuentaBancaria { get; set; } = string.Empty;
     public string Ars { get; set; } = string.Empty;
     public string Afp { get; set; } = string.Empty;
+    public string AfpNumeroAfiliacion { get; set; } = string.Empty;
+    public string SfsNombre { get; set; } = string.Empty;
+    public string SfsNumeroAfiliacion { get; set; } = string.Empty;
     public string NumeroSeguridadSocial { get; set; } = string.Empty;
+    public string Observaciones { get; set; } = string.Empty;
     public bool SujetoRetencionIsr { get; set; } = true;
     public string CategoriaSalarioMinimo { get; set; } = CategoriaGeneral;
     public string Estado { get; set; } = "Activo";

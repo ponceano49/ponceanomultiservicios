@@ -19,6 +19,7 @@ public partial class EmpleadoEditarPage : ContentPage
     private Empleado? _empleado;
     private bool _busy;
     private bool _documentosCargados;
+    private bool _fechaSalidaActiva;
 
     public EmpleadoEditarPage(DatabaseService db, AuthService auth, ILogger<EmpleadoEditarPage> logger, Empleado? empleado = null)
     {
@@ -28,7 +29,11 @@ public partial class EmpleadoEditarPage : ContentPage
         _logger = logger;
         _empleado = empleado;
         CategoriaSalarioPicker.ItemsSource = new[] { Empleado.CategoriaGeneral, Empleado.CategoriaZonaFranca, Empleado.CategoriaServicioDomestico, Empleado.CategoriaMenorEdad };
-        TipoContratoPicker.ItemsSource = new[] { "Indefinido", "Temporal", "Por obra o servicio", "Consultoría" };
+        TipoContratoPicker.ItemsSource = new[] { "Indefinido", "Temporal", "Por Obra" };
+        RegimenPagoPicker.ItemsSource = new[] { "Mensual", "Quincenal", "Semanal" };
+        EstadoCivilPicker.ItemsSource = new[] { "Soltero", "Casado", "Unión Libre", "Divorciado", "Viudo" };
+        GrupoSanguineoPicker.ItemsSource = new[] { "A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-" };
+        CategoriaDocumentoPicker.ItemsSource = new[] { "Cédula anverso", "Cédula reverso", "Contrato", "Certificación bancaria", "Certificado de salud", "Currículum", "Otros documentos" };
         EstadoPicker.ItemsSource = new[] { "Activo", "Suspendido", "Renunciado", "Despedido" };
         TituloLabel.Text = empleado is null ? "Nuevo empleado" : "Editar ficha del empleado";
         CargarFicha(empleado);
@@ -47,8 +52,13 @@ public partial class EmpleadoEditarPage : ContentPage
         if (empleado is null)
         {
             FechaIngresoPicker.Date = DateTime.Today;
+            FechaSalidaPicker.Date = DateTime.Today;
+            _fechaSalidaActiva = false;
             CategoriaSalarioPicker.SelectedItem = Empleado.CategoriaGeneral;
             TipoContratoPicker.SelectedItem = "Indefinido";
+            RegimenPagoPicker.SelectedItem = "Mensual";
+            EstadoCivilPicker.SelectedItem = "Soltero";
+            CategoriaDocumentoPicker.SelectedItem = "Otros documentos";
             EstadoPicker.SelectedItem = "Activo";
             return;
         }
@@ -58,16 +68,33 @@ public partial class EmpleadoEditarPage : ContentPage
         DireccionEntry.Text = empleado.Direccion;
         TelefonoEntry.Text = empleado.Telefono;
         CorreoEntry.Text = empleado.Correo;
+        FechaNacimientoPicker.Date = empleado.FechaNacimiento ?? DateTime.Today;
+        EstadoCivilPicker.SelectedItem = EstadoCivilPicker.Items.Contains(empleado.EstadoCivil) ? empleado.EstadoCivil : "Soltero";
+        GrupoSanguineoPicker.SelectedItem = empleado.GrupoSanguineo;
+        PersonasCargoEntry.Text = empleado.PersonasCargo.ToString(CultureInfo.InvariantCulture);
+        NombreContactoEmergenciaEntry.Text = empleado.NombreContactoEmergencia;
+        ParentescoEmergenciaEntry.Text = empleado.ParentescoEmergencia;
+        TelefonoEmergenciaEntry.Text = empleado.TelefonoEmergencia;
         FechaIngresoPicker.Date = empleado.FechaIngreso.Date;
+        _fechaSalidaActiva = empleado.FechaSalida.HasValue;
+        FechaSalidaPicker.Date = empleado.FechaSalida?.Date ?? DateTime.Today;
         CargoEntry.Text = empleado.Cargo;
         DepartamentoEntry.Text = empleado.Departamento;
         SueldoBaseEntry.Text = empleado.SueldoBase.ToString("0.00", CultureInfo.CurrentCulture);
         CategoriaSalarioPicker.SelectedItem = empleado.CategoriaSalarioMinimo;
-        TipoContratoPicker.SelectedItem = empleado.TipoContrato;
+        TipoContratoPicker.SelectedItem = TipoContratoPicker.Items.Contains(empleado.TipoContrato) ? empleado.TipoContrato : "Indefinido";
+        RegimenPagoPicker.SelectedItem = RegimenPagoPicker.Items.Contains(empleado.RegimenPago) ? empleado.RegimenPago : "Mensual";
+        BancoNombreEntry.Text = empleado.BancoNombre;
+        NumeroCuentaBancariaEntry.Text = empleado.NumeroCuentaBancaria;
         EstadoPicker.SelectedItem = empleado.Estado;
         ArsEntry.Text = empleado.Ars;
         AfpEntry.Text = empleado.Afp;
+        AfpNumeroAfiliacionEntry.Text = empleado.AfpNumeroAfiliacion;
+        SfsNombreEntry.Text = empleado.SfsNombre;
+        SfsNumeroAfiliacionEntry.Text = empleado.SfsNumeroAfiliacion;
         NumeroSfsEntry.Text = empleado.NumeroSeguridadSocial;
+        ObservacionesEditor.Text = empleado.Observaciones;
+        CategoriaDocumentoPicker.SelectedItem = "Otros documentos";
         SujetoIsrCheck.IsChecked = empleado.SujetoRetencionIsr;
     }
 
@@ -116,6 +143,7 @@ public partial class EmpleadoEditarPage : ContentPage
         var cargo = CargoEntry.Text?.Trim() ?? string.Empty;
         var departamento = DepartamentoEntry.Text?.Trim() ?? string.Empty;
         var sueldoTexto = SueldoBaseEntry.Text?.Trim() ?? string.Empty;
+        var personasCargoTexto = PersonasCargoEntry.Text?.Trim() ?? "0";
 
         if (nombre.Length is 0 or > 150)
             MensajeLabel.Text = "El nombre completo es obligatorio y no puede superar 150 caracteres.";
@@ -127,6 +155,8 @@ public partial class EmpleadoEditarPage : ContentPage
             MensajeLabel.Text = "Introduce un correo electrónico válido o deja el campo vacío.";
         else if (cargo.Length is 0 or > 120 || departamento.Length > 120)
             MensajeLabel.Text = "El cargo es obligatorio y los campos laborales no pueden superar 120 caracteres.";
+        else if (!int.TryParse(personasCargoTexto, NumberStyles.Integer, CultureInfo.InvariantCulture, out var personasCargo) || personasCargo < 0)
+            MensajeLabel.Text = "Personas a cargo debe ser un número entero no negativo.";
         else if (!decimal.TryParse(sueldoTexto, NumberStyles.Number, CultureInfo.CurrentCulture, out var sueldo) &&
                  !decimal.TryParse(sueldoTexto, NumberStyles.Number, CultureInfo.InvariantCulture, out sueldo))
             MensajeLabel.Text = "Introduce un sueldo base válido.";
@@ -149,16 +179,31 @@ public partial class EmpleadoEditarPage : ContentPage
                     Direccion = direccion,
                     Telefono = telefono,
                     Correo = correo,
+                    FechaNacimiento = FechaNacimientoPicker.Date,
+                    EstadoCivil = EstadoCivilPicker.SelectedItem?.ToString() ?? "Soltero",
+                    GrupoSanguineo = GrupoSanguineoPicker.SelectedItem?.ToString() ?? string.Empty,
+                    PersonasCargo = personasCargo,
+                    NombreContactoEmergencia = NombreContactoEmergenciaEntry.Text?.Trim() ?? string.Empty,
+                    ParentescoEmergencia = ParentescoEmergenciaEntry.Text?.Trim() ?? string.Empty,
+                    TelefonoEmergencia = TelefonoEmergenciaEntry.Text?.Trim() ?? string.Empty,
                     FechaIngreso = FechaIngresoPicker.Date ?? DateTime.Today,
+                    FechaSalida = _fechaSalidaActiva ? FechaSalidaPicker.Date : null,
                     Cargo = cargo,
                     Departamento = departamento,
                     SueldoBase = sueldo,
                     CategoriaSalarioMinimo = categoriaSalario,
                     TipoContrato = tipoContrato,
+                    RegimenPago = RegimenPagoPicker.SelectedItem?.ToString() ?? "Mensual",
+                    BancoNombre = BancoNombreEntry.Text?.Trim() ?? string.Empty,
+                    NumeroCuentaBancaria = NumeroCuentaBancariaEntry.Text?.Trim() ?? string.Empty,
                     Estado = estado,
                     Ars = ArsEntry.Text?.Trim() ?? string.Empty,
                     Afp = AfpEntry.Text?.Trim() ?? string.Empty,
+                    AfpNumeroAfiliacion = AfpNumeroAfiliacionEntry.Text?.Trim() ?? string.Empty,
+                    SfsNombre = SfsNombreEntry.Text?.Trim() ?? string.Empty,
+                    SfsNumeroAfiliacion = SfsNumeroAfiliacionEntry.Text?.Trim() ?? string.Empty,
                     NumeroSeguridadSocial = NumeroSfsEntry.Text?.Trim() ?? string.Empty,
+                    Observaciones = ObservacionesEditor.Text?.Trim() ?? string.Empty,
                     SujetoRetencionIsr = SujetoIsrCheck.IsChecked
                 };
                 await _db.GuardarEmpleadoAsync(empleado, usuarioId);
@@ -181,6 +226,18 @@ public partial class EmpleadoEditarPage : ContentPage
                 ActualizarBotones(true);
             }
         }
+    }
+
+    private void OnFechaSalidaSelected(object? sender, DateChangedEventArgs e)
+    {
+        _fechaSalidaActiva = true;
+    }
+
+    private void OnLimpiarFechaSalidaClicked(object? sender, EventArgs e)
+    {
+        _fechaSalidaActiva = false;
+        FechaSalidaPicker.Date = DateTime.Today;
+        MensajeLabel.Text = "Fecha de salida eliminada; se guardará como sin fecha.";
     }
 
     private async void OnAdjuntarClicked(object? sender, EventArgs e)
@@ -242,6 +299,7 @@ public partial class EmpleadoEditarPage : ContentPage
                 NombreArchivo = Path.GetFileName(archivo.FileName),
                 RutaArchivo = Path.GetRelativePath(FileSystem.AppDataDirectory, rutaCompleta),
                 TipoContenido = ObtenerTipoContenido(extension),
+                CategoriaDocumento = CategoriaDocumentoPicker.SelectedItem?.ToString() ?? "Otros documentos",
                 TamanoBytes = tamano,
                 FechaCreacionUtc = DateTime.UtcNow
             };

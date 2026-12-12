@@ -16,12 +16,28 @@ try
         Cargo = "Contador",
         Departamento = "Administración",
         FechaIngreso = DateTime.Today,
-        SueldoBase = 42500.75m
+        SueldoBase = 42500.75m,
+        FechaNacimiento = new DateTime(1990, 5, 10),
+        EstadoCivil = "Casado",
+        GrupoSanguineo = "O+",
+        PersonasCargo = 2,
+        NombreContactoEmergencia = "Ana Pérez",
+        ParentescoEmergencia = "Hermana",
+        TelefonoEmergencia = "8095550101",
+        FechaSalida = null,
+        RegimenPago = "Quincenal",
+        BancoNombre = "Banco Popular",
+        NumeroCuentaBancaria = "1234567890",
+        AfpNumeroAfiliacion = "AFP-001",
+        SfsNombre = "ARS Humano",
+        SfsNumeroAfiliacion = "SFS-001",
+        Observaciones = "Ficha ampliada de prueba"
     };
 
     await db.GuardarEmpleadoAsync(empleado, usuario);
     var resultado = await db.BuscarEmpleadosAsync(usuario, "conta");
     Check(resultado.Count == 1 && resultado[0].Id == empleado.Id && resultado[0].SueldoBase == 42500.75m, "alta, búsqueda y persistencia exacta del sueldo");
+    Check(resultado[0].EstadoCivil == "Casado" && resultado[0].GrupoSanguineo == "O+" && resultado[0].PersonasCargo == 2 && resultado[0].RegimenPago == "Quincenal" && resultado[0].Observaciones == "Ficha ampliada de prueba", "persistencia de datos personales, laborales, bancarios y observaciones ampliados");
     Check((await db.BuscarEmpleadosAsync(otroUsuario)).Count == 0, "aislamiento de fichas entre cuentas");
 
     var duplicado = new Empleado { UsuarioId = usuario, NombreCompleto = "Duplicado", Cedula = empleado.Cedula, Cargo = "Auxiliar" };

@@ -6,6 +6,20 @@ Se pueden adjuntar contratos, cédula y certificaciones en PDF, JPG, PNG, DOC o 
 
 La asistencia permite establecer un horario semanal por empleado, registrar entrada y salida, anotar ausencias, permisos y vacaciones por día, y consultar registros por período y departamento. La tardanza, las horas trabajadas y el tiempo que excede la jornada configurada son datos de control; no constituyen una determinación de horas extra pagaderas según la ley.
 
+## Ficha ampliada del empleado
+
+La ficha conserva los datos personales y laborales previos y añade:
+
+- Fecha de nacimiento, estado civil, grupo sanguíneo y personas a cargo.
+- Nombre, parentesco y teléfono del contacto de emergencia.
+- Fecha de salida opcional, tipo de contrato, régimen de pago, banco y número de cuenta bancaria.
+- Nombre y número de afiliación AFP; nombre y número de afiliación SFS.
+- Observaciones internas de texto amplio.
+
+Los empleados existentes reciben valores predeterminados durante la migración SQLite. Los campos desconocidos quedan vacíos o con el régimen predeterminado Mensual. Las fechas de salida pueden eliminarse si el empleado sigue activo.
+
+Los documentos adjuntos aceptan una categoría: Cédula anverso, Cédula reverso, Contrato, Certificación bancaria, Certificado de salud, Currículum u Otros documentos. La categoría se guarda junto al archivo y se muestra en la ficha.
+
 ## Nómina básica
 
 La pantalla Nómina permite configurar, por cuenta, los parámetros predeterminados proporcionados para la República Dominicana, calcular un período para un empleado activo y guardar un recibo con desglose. La configuración se guarda separadamente por cuenta. El recibo puede compartirse como PDF y consultarse en el historial; guardarlo no certifica que el pago se haya realizado. Los cálculos son independientes y todavía no generan asientos contables, reportes fiscales ni archivos para TSS, AFP, ARS o DGII.

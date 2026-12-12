@@ -172,7 +172,22 @@ public class DatabaseService
                 var columnasEmpleado = db.GetTableInfo("Empleado");
                 if (!columnasEmpleado.Any(columna => columna.Name == "CategoriaSalarioMinimo"))
                     db.Execute("ALTER TABLE Empleado ADD COLUMN CategoriaSalarioMinimo TEXT NOT NULL DEFAULT 'General'");
+                foreach (var (nombre, definicion) in new (string Nombre, string Definicion)[]
+                {
+                    ("FechaNacimiento", "TEXT NULL"), ("EstadoCivil", "TEXT NOT NULL DEFAULT 'Soltero'"),
+                    ("GrupoSanguineo", "TEXT NOT NULL DEFAULT ''"), ("PersonasCargo", "INTEGER NOT NULL DEFAULT 0"),
+                    ("NombreContactoEmergencia", "TEXT NOT NULL DEFAULT ''"), ("ParentescoEmergencia", "TEXT NOT NULL DEFAULT ''"),
+                    ("TelefonoEmergencia", "TEXT NOT NULL DEFAULT ''"), ("FechaSalida", "TEXT NULL"),
+                    ("RegimenPago", "TEXT NOT NULL DEFAULT 'Mensual'"), ("BancoNombre", "TEXT NOT NULL DEFAULT ''"),
+                    ("NumeroCuentaBancaria", "TEXT NOT NULL DEFAULT ''"), ("AfpNumeroAfiliacion", "TEXT NOT NULL DEFAULT ''"),
+                    ("SfsNombre", "TEXT NOT NULL DEFAULT ''"), ("SfsNumeroAfiliacion", "TEXT NOT NULL DEFAULT ''"),
+                    ("Observaciones", "TEXT NOT NULL DEFAULT ''")
+                })
+                    if (!columnasEmpleado.Any(columna => columna.Name == nombre)) db.Execute($"ALTER TABLE Empleado ADD COLUMN \"{nombre}\" {definicion}");
                 db.CreateTable<DocumentoEmpleado>();
+                var columnasDocumento = db.GetTableInfo("DocumentoEmpleado");
+                if (!columnasDocumento.Any(columna => columna.Name == "CategoriaDocumento"))
+                    db.Execute("ALTER TABLE DocumentoEmpleado ADD COLUMN CategoriaDocumento TEXT NOT NULL DEFAULT 'Otros documentos'");
                 db.CreateTable<HorarioEmpleado>();
                 db.CreateTable<RegistroAsistencia>();
                 db.CreateTable<ConfiguracionNominaAlmacenada>();
