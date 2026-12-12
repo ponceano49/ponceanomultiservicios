@@ -22,6 +22,8 @@ namespace PonceanoFacturador
 #endif
 
             builder.Services.AddSingleton<DatabaseService>();
+            builder.Services.AddSingleton<PlantillaInventarioService>();
+            builder.Services.AddSingleton<ImportacionDatosService>();
             builder.Services.AddSingleton<IPreprocesadorFacturaOcr, PreprocesadorFacturaOcr>();
             builder.Services.AddSingleton<TesseractOcrService>();
             builder.Services.AddSingleton<ImpresionWindowsService>();
@@ -70,6 +72,10 @@ namespace PonceanoFacturador
             builder.Services.AddTransient<LoginPage>();
             builder.Services.AddTransient<RegistroPage>();
             builder.Services.AddTransient<ClientesPage>();
+            builder.Services.AddTransient<EmpleadosPage>();
+            builder.Services.AddTransient<EmpleadoEditarPage>();
+            builder.Services.AddTransient<AsistenciaPage>();
+            builder.Services.AddTransient<NominaPage>();
             builder.Services.AddTransient<CotizacionesPage>();
             builder.Services.AddTransient<CotizacionEditarPage>();
             builder.Services.AddTransient<FacturasPage>();
@@ -77,6 +83,7 @@ namespace PonceanoFacturador
             builder.Services.AddTransient<LicenciaPage>();
             builder.Services.AddTransient<ActivacionLicenciaPage>();
             builder.Services.AddTransient<ArticulosPage>();
+            builder.Services.AddTransient<ImportacionDatosPage>();
             builder.Services.AddTransient<TurnosPage>();
             builder.Services.AddTransient<ComprasPage>();
             builder.Services.AddTransient<RobustezPage>();

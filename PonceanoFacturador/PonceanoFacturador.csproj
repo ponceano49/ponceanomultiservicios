@@ -74,6 +74,14 @@
 	</ItemGroup>
 
 	<ItemGroup>
+	  <Compile Update="Models\PlantillaInventario.cs" Link="Models\PlantillaInventario.cs" />
+	  <Compile Update="Models\ImportacionDatos.cs" Link="Models\ImportacionDatos.cs" />
+	  <Compile Update="Services\PlantillaInventarioService.cs" Link="Services\PlantillaInventarioService.cs" />
+	  <Compile Update="Services\ImportacionDatosService.cs" Link="Services\ImportacionDatosService.cs" />
+	  <Compile Update="Views\PlantillaInventarioPage.cs" Link="Views\PlantillaInventarioPage.cs" />
+	  <Compile Update="Views\ImportacionDatosPage.cs" Link="Views\ImportacionDatosPage.cs" />
+	  <None Update="PLANTILLAS-INVENTARIO.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+	  <None Update="IMPORTACION-DATOS.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
 	  <None Update="tessdata\spa.traineddata" Link="tessdata\spa.traineddata" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
 	  <None Update="INSTALAR_ACCESOS.bat" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
 	  <None Update="LEEME_INSTALAR_ACCESOS.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

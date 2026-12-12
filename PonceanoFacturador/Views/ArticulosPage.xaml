@@ -9,7 +9,10 @@
              <Grid Padding="16,8" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="0" BackgroundColor="White">
                  <Grid x:Name="HeaderGrid" ColumnDefinitions="Auto,Auto,Auto,*,360" RowDefinitions="Auto" ColumnSpacing="8" Padding="0,4,0,10" SizeChanged="OnHeaderSizeChanged">
                      <HorizontalStackLayout x:Name="TituloHeader" Grid.Column="0" Spacing="8" VerticalOptions="Center"><Label Text="▣" FontSize="22" TextColor="#687D90" VerticalOptions="Center" /><Label Text="Lista de artículo" FontSize="24" TextColor="#687D90" VerticalOptions="Center" /></HorizontalStackLayout>
-                     <Button x:Name="NuevoButton" Grid.Column="1" Text="+ Nuevo" Clicked="OnNuevoClicked" BackgroundColor="#55B85B" TextColor="White" CornerRadius="18" Padding="12,3" HeightRequest="32" MinimumHeightRequest="32" FontAttributes="Bold" />
+                     <HorizontalStackLayout Grid.Column="1" Spacing="6">
+                         <Button x:Name="NuevoButton" Text="+ Nuevo" Clicked="OnNuevoClicked" BackgroundColor="#55B85B" TextColor="White" CornerRadius="18" Padding="12,3" HeightRequest="32" MinimumHeightRequest="32" FontAttributes="Bold" />
+                         <Button Text="Plantilla" Clicked="OnPlantillaClicked" BackgroundColor="#378BC5" TextColor="White" CornerRadius="18" Padding="12,3" HeightRequest="32" MinimumHeightRequest="32" />
+                     </HorizontalStackLayout>
                      <VerticalStackLayout x:Name="ImportarExportarMenu" Grid.Column="2" Spacing="0" VerticalOptions="Start">
                 <VerticalStackLayout.GestureRecognizers><PointerGestureRecognizer PointerEntered="OnMenuPointerEntered" PointerExited="OnMenuPointerExited" /></VerticalStackLayout.GestureRecognizers>
                 <Button Text="ⓘ" Clicked="OnMenuClicked" BackgroundColor="White" TextColor="#536A7D" BorderColor="#D0A84D" BorderWidth="1" Padding="6,0" HeightRequest="32" MinimumHeightRequest="32" WidthRequest="34" />

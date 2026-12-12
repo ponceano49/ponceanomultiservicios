@@ -29,6 +29,9 @@ public partial class AppShell : Shell
         _auth = auth;
         _db = db;
         _logger = logger;
+        AgregarElemento<EmpleadosPage>("♙  Recursos humanos");
+        AgregarElemento<AsistenciaPage>("◷  Asistencia y horarios");
+        AgregarElemento<NominaPage>("💵  Nómina");
 #if ANDROID
         FlyoutBehavior = FlyoutBehavior.Flyout;
         FlyoutWidth = 300;
@@ -39,6 +42,7 @@ public partial class AppShell : Shell
         AgregarElemento<NotasDebitoPage>("▧  Notas de débito");
         AgregarElemento<ClientesPage>("♟  Clientes");
         AgregarElemento<ArticulosPage>("▣  Artículos");
+        AgregarElemento<ImportacionDatosPage>("⇧  Importar datos");
         AgregarElemento<TurnosPage>("◷  Turnos y caja");
         AgregarElemento<ComprasPage>("▣  Compras e inventario");
         AgregarElemento<RobustezPage>("⚙  Robustez y mantenimiento", requiereAdministrador: true);

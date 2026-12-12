@@ -11,9 +11,11 @@ public class DatabaseService
     private readonly SemaphoreSlim _initializationLock = new(1, 1);
     private readonly SemaphoreSlim _clientesLock = new(1, 1);
     private readonly SemaphoreSlim _documentosLock = new(1, 1);
+    private readonly SemaphoreSlim _recursosHumanosLock = new(1, 1);
     private bool _initialized;
     private bool _clientesInitialized;
     private bool _documentosInitialized;
+    private bool _recursosHumanosInitialized;
     private LicenciaRemotaSesion? _licenciaRemota;
     private sealed record LicenciaRemotaSesion(string UsuarioId, DateTime VencimientoUtc, bool PriorizarRemota, Func<bool> SesionActiva, string? NivelPlan, int? DuracionPlanMeses);
 
@@ -158,6 +160,345 @@ public class DatabaseService
         return await _db.DeleteAsync<Cliente>(id);
     }
 
+    public async Task InitRecursosHumanosAsync()
+    {
+        await _recursosHumanosLock.WaitAsync();
+        try
+        {
+            if (_recursosHumanosInitialized) return;
+            await _db.RunInTransactionAsync(db =>
+            {
+                db.CreateTable<Empleado>();
+                var columnasEmpleado = db.GetTableInfo("Empleado");
+                if (!columnasEmpleado.Any(columna => columna.Name == "CategoriaSalarioMinimo"))
+                    db.Execute("ALTER TABLE Empleado ADD COLUMN CategoriaSalarioMinimo TEXT NOT NULL DEFAULT 'General'");
+                db.CreateTable<DocumentoEmpleado>();
+                db.CreateTable<HorarioEmpleado>();
+                db.CreateTable<RegistroAsistencia>();
+                db.CreateTable<ConfiguracionNominaAlmacenada>();
+                db.CreateTable<ReciboNomina>();
+            });
+            _recursosHumanosInitialized = true;
+        }
+        finally
+        {
+            _recursosHumanosLock.Release();
+        }
+    }
+
+    public async Task<List<Empleado>> BuscarEmpleadosAsync(string usuarioId, string texto = "")
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(usuarioId);
+        await InitRecursosHumanosAsync();
+        texto = texto?.Trim() ?? string.Empty;
+        return await _db.QueryAsync<Empleado>(
+            "SELECT * FROM Empleado WHERE UsuarioId = ? AND (instr(lower(NombreCompleto), lower(?)) > 0 OR instr(Cedula, ?) > 0 OR instr(lower(Cargo), lower(?)) > 0 OR instr(lower(Departamento), lower(?)) > 0) ORDER BY NombreCompleto COLLATE NOCASE, Cedula",
+            usuarioId, texto, texto, texto, texto);
+    }
+
+    public async Task GuardarEmpleadoAsync(Empleado empleado, string usuarioId)
+    {
+        ArgumentNullException.ThrowIfNull(empleado);
+        ArgumentException.ThrowIfNullOrWhiteSpace(usuarioId);
+        if (!string.Equals(empleado.UsuarioId, usuarioId, StringComparison.Ordinal))
+            throw new InvalidOperationException("La ficha no pertenece a la cuenta activa.");
+        if (string.IsNullOrWhiteSpace(empleado.NombreCompleto) || string.IsNullOrWhiteSpace(empleado.Cedula) || string.IsNullOrWhiteSpace(empleado.Cargo))
+            throw new ArgumentException("El nombre, la cédula y el cargo son obligatorios.");
+        if (empleado.SueldoBase < 0)
+            throw new ArgumentOutOfRangeException(nameof(empleado), "El sueldo base no puede ser negativo.");
+
+        await InitRecursosHumanosAsync();
+        await _db.RunInTransactionAsync(db =>
+        {
+            var duplicada = db.ExecuteScalar<int>(
+                "SELECT count(*) FROM Empleado WHERE UsuarioId = ? AND Cedula = ? AND Id <> ?",
+                usuarioId, empleado.Cedula, empleado.Id);
+            if (duplicada > 0)
+                throw new InvalidOperationException("Ya existe un empleado con esa cédula en esta cuenta.");
+
+            var ahora = DateTime.UtcNow;
+            if (empleado.Id == Guid.Empty)
+            {
+                empleado.Id = Guid.NewGuid();
+                empleado.FechaCreacionUtc = ahora;
+                empleado.FechaActualizacionUtc = ahora;
+                db.Insert(empleado);
+            }
+            else
+            {
+                var existente = db.Table<Empleado>().FirstOrDefault(item => item.Id == empleado.Id && item.UsuarioId == usuarioId)
+                    ?? throw new InvalidOperationException("La ficha ya no existe o no pertenece a la cuenta activa.");
+                empleado.FechaCreacionUtc = existente.FechaCreacionUtc;
+                empleado.FechaActualizacionUtc = ahora;
+                db.Update(empleado);
+            }
+        });
+    }
+
+    public async Task<List<DocumentoEmpleado>> GetDocumentosEmpleadoAsync(Guid empleadoId, string usuarioId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(usuarioId);
+        await InitRecursosHumanosAsync();
+        return await _db.QueryAsync<DocumentoEmpleado>(
+            "SELECT * FROM DocumentoEmpleado WHERE EmpleadoId = ? AND UsuarioId = ? ORDER BY FechaCreacionUtc DESC, NombreArchivo COLLATE NOCASE",
+            empleadoId, usuarioId);
+    }
+
+    public async Task GuardarDocumentoEmpleadoAsync(DocumentoEmpleado documento, string usuarioId)
+    {
+        ArgumentNullException.ThrowIfNull(documento);
+        ArgumentException.ThrowIfNullOrWhiteSpace(usuarioId);
+        if (!string.Equals(documento.UsuarioId, usuarioId, StringComparison.Ordinal))
+            throw new InvalidOperationException("El documento no pertenece a la cuenta activa.");
+        if (string.IsNullOrWhiteSpace(documento.NombreArchivo) || string.IsNullOrWhiteSpace(documento.RutaArchivo) || documento.TamanoBytes is <= 0 or > 15 * 1024 * 1024)
+            throw new ArgumentException("El nombre, la ruta y el tamaño del documento deben ser válidos.");
+
+        await InitRecursosHumanosAsync();
+        await _db.RunInTransactionAsync(db =>
+        {
+            if (db.Table<Empleado>().FirstOrDefault(item => item.Id == documento.EmpleadoId && item.UsuarioId == usuarioId) is null)
+                throw new InvalidOperationException("El empleado ya no existe o no pertenece a la cuenta activa.");
+            documento.Id = documento.Id == Guid.Empty ? Guid.NewGuid() : documento.Id;
+            documento.FechaCreacionUtc = DateTime.UtcNow;
+            db.Insert(documento);
+        });
+    }
+
+    public async Task<int> EliminarDocumentoEmpleadoAsync(Guid documentoId, string usuarioId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(usuarioId);
+        await InitRecursosHumanosAsync();
+        return await _db.ExecuteAsync("DELETE FROM DocumentoEmpleado WHERE Id = ? AND UsuarioId = ?", documentoId, usuarioId);
+    }
+
+    public async Task<List<HorarioEmpleado>> GetHorariosEmpleadoAsync(Guid empleadoId, string usuarioId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(usuarioId);
+        await InitRecursosHumanosAsync();
+        return await _db.QueryAsync<HorarioEmpleado>(
+            "SELECT * FROM HorarioEmpleado WHERE EmpleadoId = ? AND UsuarioId = ? ORDER BY DiaSemana",
+            empleadoId, usuarioId);
+    }
+
+    public async Task GuardarHorarioEmpleadoAsync(HorarioEmpleado horario, string usuarioId)
+    {
+        ArgumentNullException.ThrowIfNull(horario);
+        ArgumentException.ThrowIfNullOrWhiteSpace(usuarioId);
+        if (!string.Equals(horario.UsuarioId, usuarioId, StringComparison.Ordinal))
+            throw new InvalidOperationException("El horario no pertenece a la cuenta activa.");
+        if (horario.DiaSemana is < 0 or > 6 || horario.MinutosDescanso < 0 ||
+            !TimeOnly.TryParseExact(horario.HoraEntrada, "HH:mm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var entrada) ||
+            !TimeOnly.TryParseExact(horario.HoraSalida, "HH:mm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var salida) ||
+            salida <= entrada || horario.MinutosDescanso >= (salida - entrada).TotalMinutes)
+            throw new ArgumentException("El horario debe tener horas válidas, salida posterior a la entrada y un descanso menor a la jornada.");
+
+        await InitRecursosHumanosAsync();
+        await _db.RunInTransactionAsync(db =>
+        {
+            if (db.Table<Empleado>().FirstOrDefault(item => item.Id == horario.EmpleadoId && item.UsuarioId == usuarioId) is null)
+                throw new InvalidOperationException("El empleado ya no existe o no pertenece a la cuenta activa.");
+            var existente = db.Table<HorarioEmpleado>().FirstOrDefault(item => item.UsuarioId == usuarioId && item.EmpleadoId == horario.EmpleadoId && item.DiaSemana == horario.DiaSemana);
+            if (existente is null)
+            {
+                horario.Id = Guid.NewGuid();
+                db.Insert(horario);
+            }
+            else
+            {
+                horario.Id = existente.Id;
+                db.Update(horario);
+            }
+        });
+    }
+
+    public async Task RegistrarEntradaAsync(Guid empleadoId, string usuarioId, DateTime horaUtc)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(usuarioId);
+        await InitRecursosHumanosAsync();
+        var entradaLocal = DateTime.SpecifyKind(horaUtc, DateTimeKind.Utc).ToLocalTime();
+        var fecha = DateTime.SpecifyKind(entradaLocal.Date, DateTimeKind.Unspecified);
+        await _db.RunInTransactionAsync(db =>
+        {
+            if (db.Table<Empleado>().FirstOrDefault(item => item.Id == empleadoId && item.UsuarioId == usuarioId) is null)
+                throw new InvalidOperationException("El empleado no existe o no pertenece a la cuenta activa.");
+            var horario = db.Table<HorarioEmpleado>().FirstOrDefault(item => item.UsuarioId == usuarioId && item.EmpleadoId == empleadoId && item.DiaSemana == (int)entradaLocal.DayOfWeek)
+                ?? throw new InvalidOperationException("Configura primero el horario de este empleado para el día de hoy.");
+            var existente = db.Table<RegistroAsistencia>().FirstOrDefault(item => item.UsuarioId == usuarioId && item.EmpleadoId == empleadoId && item.Fecha == fecha);
+            if (existente is not null)
+                throw new InvalidOperationException("Ya existe un registro de asistencia para este empleado y este día.");
+            if (!TimeOnly.TryParseExact(horario.HoraEntrada, "HH:mm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var horaProgramada))
+                throw new InvalidOperationException("El horario guardado tiene un formato de hora inválido.");
+            var minutosTarde = Math.Max(0, (int)Math.Ceiling((entradaLocal.TimeOfDay - horaProgramada.ToTimeSpan()).TotalMinutes));
+            db.Insert(new RegistroAsistencia
+            {
+                Id = Guid.NewGuid(),
+                UsuarioId = usuarioId,
+                EmpleadoId = empleadoId,
+                Fecha = fecha,
+                HoraEntradaUtc = DateTime.SpecifyKind(horaUtc, DateTimeKind.Utc),
+                MinutosTarde = minutosTarde,
+                Estado = "Presente"
+            });
+        });
+    }
+
+    public async Task RegistrarSalidaAsync(Guid empleadoId, string usuarioId, DateTime horaUtc)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(usuarioId);
+        await InitRecursosHumanosAsync();
+        var salidaLocal = DateTime.SpecifyKind(horaUtc, DateTimeKind.Utc).ToLocalTime();
+        var fecha = DateTime.SpecifyKind(salidaLocal.Date, DateTimeKind.Unspecified);
+        await _db.RunInTransactionAsync(db =>
+        {
+            var registro = db.Table<RegistroAsistencia>().FirstOrDefault(item => item.UsuarioId == usuarioId && item.EmpleadoId == empleadoId && item.Fecha == fecha)
+                ?? throw new InvalidOperationException("No hay una entrada registrada para este empleado y este día.");
+            if (registro.Estado != "Presente" || registro.HoraEntradaUtc is null)
+                throw new InvalidOperationException("Este registro no tiene una entrada pendiente de salida.");
+            if (registro.HoraSalidaUtc is not null)
+                throw new InvalidOperationException("La salida de este día ya fue registrada.");
+            var horario = db.Table<HorarioEmpleado>().FirstOrDefault(item => item.UsuarioId == usuarioId && item.EmpleadoId == empleadoId && item.DiaSemana == (int)salidaLocal.DayOfWeek)
+                ?? throw new InvalidOperationException("No se encontró el horario de este empleado para el día registrado.");
+            if (!TimeOnly.TryParseExact(horario.HoraSalida, "HH:mm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var salidaProgramada))
+                throw new InvalidOperationException("El horario guardado tiene un formato de hora inválido.");
+            var entradaLocal = registro.HoraEntradaUtc.Value.ToLocalTime();
+            if (salidaLocal < entradaLocal)
+                throw new InvalidOperationException("La hora de salida no puede ser anterior a la entrada.");
+            var jornadaProgramada = (int)(salidaProgramada.ToTimeSpan() - TimeOnly.ParseExact(horario.HoraEntrada, "HH:mm", System.Globalization.CultureInfo.InvariantCulture).ToTimeSpan()).TotalMinutes - horario.MinutosDescanso;
+            var minutosTrabajados = Math.Max(0, (int)Math.Floor((salidaLocal - entradaLocal).TotalMinutes) - horario.MinutosDescanso);
+            registro.HoraSalidaUtc = DateTime.SpecifyKind(horaUtc, DateTimeKind.Utc);
+            registro.MinutosTrabajados = minutosTrabajados;
+            registro.MinutosExtra = Math.Max(0, minutosTrabajados - jornadaProgramada);
+            db.Update(registro);
+        });
+    }
+
+    public async Task RegistrarIncidenciaAsistenciaAsync(Guid empleadoId, string usuarioId, DateTime fecha, string tipo, string observacion)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(usuarioId);
+        if (tipo is not ("Ausencia" or "Permiso" or "Vacaciones"))
+            throw new ArgumentException("El tipo de incidencia debe ser Ausencia, Permiso o Vacaciones.", nameof(tipo));
+        if (string.IsNullOrWhiteSpace(observacion) || observacion.Trim().Length > 250)
+            throw new ArgumentException("Indica un motivo de hasta 250 caracteres.", nameof(observacion));
+        await InitRecursosHumanosAsync();
+        var dia = DateTime.SpecifyKind(fecha.Date, DateTimeKind.Unspecified);
+        await _db.RunInTransactionAsync(db =>
+        {
+            if (db.Table<Empleado>().FirstOrDefault(item => item.Id == empleadoId && item.UsuarioId == usuarioId) is null)
+                throw new InvalidOperationException("El empleado no existe o no pertenece a la cuenta activa.");
+            if (db.Table<RegistroAsistencia>().FirstOrDefault(item => item.UsuarioId == usuarioId && item.EmpleadoId == empleadoId && item.Fecha == dia) is not null)
+                throw new InvalidOperationException("Ya existe un registro de asistencia para este empleado y este día.");
+            db.Insert(new RegistroAsistencia
+            {
+                Id = Guid.NewGuid(),
+                UsuarioId = usuarioId,
+                EmpleadoId = empleadoId,
+                Fecha = dia,
+                Estado = tipo,
+                Observaciones = observacion.Trim()
+            });
+        });
+    }
+
+    public async Task<List<RegistroAsistencia>> GetRegistrosAsistenciaAsync(string usuarioId, DateTime desde, DateTime hasta, string departamento = "")
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(usuarioId);
+        if (desde.Date > hasta.Date) throw new ArgumentException("El rango de fechas no es válido.");
+        await InitRecursosHumanosAsync();
+        var limite = hasta.Date.AddDays(1);
+        departamento = departamento?.Trim() ?? string.Empty;
+        return await _db.QueryAsync<RegistroAsistencia>(
+            "SELECT a.* FROM RegistroAsistencia a INNER JOIN Empleado e ON e.Id = a.EmpleadoId AND e.UsuarioId = a.UsuarioId WHERE a.UsuarioId = ? AND a.Fecha >= ? AND a.Fecha < ? AND (? = '' OR lower(e.Departamento) = lower(?)) ORDER BY a.Fecha DESC, e.NombreCompleto COLLATE NOCASE",
+            usuarioId, desde.Date, limite, departamento, departamento);
+    }
+
+    public async Task<ConfiguracionNomina> ObtenerConfiguracionNominaAsync(string usuarioId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(usuarioId);
+        await InitRecursosHumanosAsync();
+        var almacenada = await _db.FindAsync<ConfiguracionNominaAlmacenada>(usuarioId);
+        if (almacenada is null) return ConfiguracionNomina.CrearValoresIniciales();
+        try
+        {
+            var configuracion = System.Text.Json.JsonSerializer.Deserialize<ConfiguracionNomina>(almacenada.ConfiguracionJson)
+                ?? throw new System.Text.Json.JsonException("La configuración almacenada está vacía.");
+            configuracion.Validar();
+            return configuracion;
+        }
+        catch (System.Text.Json.JsonException ex)
+        {
+            throw new InvalidOperationException("La configuración de nómina guardada no es válida; revisa o restablece los parámetros.", ex);
+        }
+    }
+
+    public async Task GuardarConfiguracionNominaAsync(string usuarioId, ConfiguracionNomina configuracion)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(usuarioId);
+        ArgumentNullException.ThrowIfNull(configuracion);
+        configuracion.Validar();
+        await InitRecursosHumanosAsync();
+        var almacenada = new ConfiguracionNominaAlmacenada
+        {
+            UsuarioId = usuarioId,
+            ConfiguracionJson = System.Text.Json.JsonSerializer.Serialize(configuracion)
+        };
+        await _db.InsertOrReplaceAsync(almacenada);
+    }
+
+    public async Task GuardarReciboNominaAsync(ReciboNomina recibo, string usuarioId)
+    {
+        ArgumentNullException.ThrowIfNull(recibo);
+        ArgumentException.ThrowIfNullOrWhiteSpace(usuarioId);
+        if (!string.Equals(recibo.UsuarioId, usuarioId, StringComparison.Ordinal))
+            throw new InvalidOperationException("El recibo no pertenece a la cuenta activa.");
+        if (recibo.Mes is < 1 or > 12 || recibo.Anio is < 2000 or > 9999)
+            throw new ArgumentException("El período del recibo no es válido.");
+        try
+        {
+            var resultado = System.Text.Json.JsonSerializer.Deserialize<ResultadoNomina>(recibo.DetalleJson)
+                ?? throw new System.Text.Json.JsonException("El detalle del recibo está vacío.");
+            var configuracion = System.Text.Json.JsonSerializer.Deserialize<ConfiguracionNomina>(recibo.ConfiguracionJson)
+                ?? throw new System.Text.Json.JsonException("La configuración del recibo está vacía.");
+            configuracion.Validar();
+            if (resultado.NetoPagar < 0 || resultado.TotalBruto < resultado.NetoPagar || resultado.TotalDeducciones != resultado.TotalBruto - resultado.NetoPagar)
+                throw new ArgumentException("El desglose del recibo no es consistente.");
+        }
+        catch (System.Text.Json.JsonException ex)
+        {
+            throw new ArgumentException("El detalle o la configuración del recibo no tienen un formato válido.", nameof(recibo), ex);
+        }
+
+        await InitRecursosHumanosAsync();
+        await _db.RunInTransactionAsync(db =>
+        {
+            var empleado = db.Table<Empleado>().FirstOrDefault(item => item.Id == recibo.EmpleadoId && item.UsuarioId == usuarioId && item.Estado == "Activo")
+                ?? throw new InvalidOperationException("El empleado ya no existe, no está activo o no pertenece a esta cuenta.");
+            var duplicado = db.Table<ReciboNomina>().FirstOrDefault(item => item.UsuarioId == usuarioId && item.EmpleadoId == recibo.EmpleadoId && item.Anio == recibo.Anio && item.Mes == recibo.Mes);
+            if (duplicado is not null)
+                throw new InvalidOperationException($"Ya existe un recibo para {empleado.NombreCompleto} en {recibo.Mes:D2}/{recibo.Anio}.");
+            recibo.Id = Guid.NewGuid();
+            recibo.EmpleadoNombre = empleado.NombreCompleto;
+            recibo.EmpleadoCedula = empleado.Cedula;
+            recibo.FechaGeneracionUtc = DateTime.UtcNow;
+            db.Insert(recibo);
+        });
+    }
+
+    public async Task<List<ReciboNomina>> GetRecibosNominaAsync(string usuarioId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(usuarioId);
+        await InitRecursosHumanosAsync();
+        return await _db.QueryAsync<ReciboNomina>(
+            "SELECT * FROM ReciboNomina WHERE UsuarioId = ? ORDER BY Anio DESC, Mes DESC, EmpleadoNombre COLLATE NOCASE",
+            usuarioId);
+    }
+
+    public async Task<ReciboNomina?> GetReciboNominaAsync(Guid reciboId, string usuarioId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(usuarioId);
+        await InitRecursosHumanosAsync();
+        return await _db.Table<ReciboNomina>().FirstOrDefaultAsync(item => item.Id == reciboId && item.UsuarioId == usuarioId);
+    }
+
     public async Task InitTablasDocumentosAsync()
     {
         await _documentosLock.WaitAsync();
@@ -245,6 +586,9 @@ public class DatabaseService
                 if (!columnasPeriodo.Any(columna => columna.Name == "UsuarioId")) db.Execute("ALTER TABLE PeriodoFiscal ADD COLUMN UsuarioId TEXT NOT NULL DEFAULT ''");
                 db.CreateTable<DevolucionInventario>();
                 db.CreateTable<HistorialCambioProducto>();
+                db.CreateTable<GiroComercial>();
+                db.CreateTable<PlantillaProducto>();
+                db.CreateTable<ImportacionDatosHistorial>();
                 db.CreateTable<BitacoraAuditoria>();
                 db.CreateTable<HistorialExportacionDGII>();
                 db.CreateTable<ConfiguracionAlerta>();
@@ -1120,6 +1464,170 @@ public class DatabaseService
     {
         await InitTablasDocumentosAsync();
         return await _db.QueryAsync<Articulo>("SELECT * FROM Articulo ORDER BY Descripcion COLLATE NOCASE");
+    }
+
+    public async Task<GiroComercial?> ObtenerGiroComercialAsync(string usuarioId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(usuarioId);
+        await InitTablasDocumentosAsync();
+        return await _db.Table<GiroComercial>().FirstOrDefaultAsync(item => item.UsuarioId == usuarioId);
+    }
+
+    public async Task<List<PlantillaProducto>> ObtenerPlantillasProductoAsync(string usuarioId, string giroCodigo)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(usuarioId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(giroCodigo);
+        await InitTablasDocumentosAsync();
+        return await _db.QueryAsync<PlantillaProducto>(
+            "SELECT * FROM PlantillaProducto WHERE UsuarioId = ? AND GiroCodigo = ? ORDER BY Id", usuarioId, giroCodigo);
+    }
+
+    public async Task GuardarPlantillaProductoAsync(string usuarioId, string giroCodigo, string nombreGiro, IReadOnlyList<PlantillaProducto> productos)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(usuarioId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(giroCodigo);
+        ArgumentException.ThrowIfNullOrWhiteSpace(nombreGiro);
+        ArgumentNullException.ThrowIfNull(productos);
+        await InitTablasDocumentosAsync();
+        await EnTransaccionAsync(db =>
+        {
+            var giro = db.Table<GiroComercial>().FirstOrDefault(item => item.UsuarioId == usuarioId);
+            if (giro is null)
+                db.Insert(new GiroComercial
+                {
+                    UsuarioId = usuarioId,
+                    CodigoGiro = giroCodigo,
+                    NombreGiro = nombreGiro,
+                    FechaConfiguracionUtc = DateTime.UtcNow
+                });
+            else
+            {
+                giro.CodigoGiro = giroCodigo;
+                giro.NombreGiro = nombreGiro;
+                giro.FechaConfiguracionUtc = DateTime.UtcNow;
+                db.Update(giro);
+            }
+
+            db.Execute("DELETE FROM PlantillaProducto WHERE UsuarioId = ?", usuarioId);
+            foreach (var plantilla in productos)
+            {
+                if (string.IsNullOrWhiteSpace(plantilla.Codigo) || string.IsNullOrWhiteSpace(plantilla.Nombre))
+                    throw new InvalidOperationException("Cada producto de la plantilla debe tener código y nombre.");
+                if (plantilla.PrecioVenta < 0 || plantilla.PrecioCosto < 0)
+                    throw new InvalidOperationException("Los precios de la plantilla no pueden ser negativos.");
+                plantilla.Id = 0;
+                plantilla.UsuarioId = usuarioId;
+                plantilla.GiroCodigo = giroCodigo;
+                plantilla.Nombre = plantilla.Nombre.Trim();
+                plantilla.Codigo = plantilla.Codigo.Trim();
+                plantilla.Confirmada = true;
+                db.Insert(plantilla);
+            }
+            return 0;
+        });
+    }
+
+    public async Task<int> AplicarPlantillaInventarioAsync(string usuarioId, string nombreUsuario, string giroCodigo, string nombreGiro, IReadOnlyList<PlantillaProducto> productos)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(usuarioId);
+        ArgumentNullException.ThrowIfNull(productos);
+        await GuardarPlantillaProductoAsync(usuarioId, giroCodigo, nombreGiro, productos);
+
+        var existentes = await GetArticulosAsync();
+        var codigosExistentes = existentes.Select(item => item.Codigo.Trim()).Where(codigo => codigo.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var agregados = 0;
+        foreach (var plantilla in productos)
+        {
+            if (!codigosExistentes.Add(plantilla.Codigo)) continue;
+            await GuardarArticuloAsync(new Articulo
+            {
+                Codigo = plantilla.Codigo,
+                Descripcion = plantilla.Nombre,
+                TipoBienServicio = "Bienes",
+                Precio = plantilla.PrecioVenta,
+                UltimoCosto = plantilla.PrecioCosto,
+                Stock = 0,
+                StockMinimo = 0,
+                Itbis = 18m
+            }, usuarioId, nombreUsuario, "Carga inicial desde plantilla de inventario");
+            agregados++;
+        }
+        return agregados;
+    }
+
+    public async Task<List<ImportacionDatosHistorial>> ObtenerHistorialImportacionesAsync(string usuarioId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(usuarioId);
+        await InitTablasDocumentosAsync();
+        return await _db.QueryAsync<ImportacionDatosHistorial>(
+            "SELECT * FROM ImportacionDatosHistorial WHERE UsuarioId = ? ORDER BY FechaUtc DESC", usuarioId);
+    }
+
+    public async Task<int> ImportarClientesAsync(string usuarioId, string nombreArchivo, IReadOnlyList<Cliente> clientes, int conError, int duplicados)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(usuarioId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(nombreArchivo);
+        ArgumentNullException.ThrowIfNull(clientes);
+        await InitAsync();
+        await InitTablasDocumentosAsync();
+        return await EnTransaccionAsync(db =>
+        {
+            static string NormalizarRnc(string? valor) => new((valor ?? string.Empty).Where(char.IsLetterOrDigit).Select(char.ToUpperInvariant).ToArray());
+            var claves = db.Table<Cliente>().ToList().Select(item => NormalizarRnc(item.RncCedula)).Where(clave => clave.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var importados = 0;
+            foreach (var cliente in clientes)
+            {
+                if (string.IsNullOrWhiteSpace(cliente.Nombre) || cliente.Nombre.Trim().Length > 250 ||
+                    cliente.RncCedula?.Length > 20 || cliente.Telefono?.Length > 50 || cliente.Correo?.Length > 254 || cliente.Direccion?.Length > 500)
+                    throw new InvalidOperationException("Se recibió un cliente con nombre vacío o campos que exceden el tamaño permitido.");
+                var identificador = NormalizarRnc(cliente.RncCedula);
+                if (identificador.Length > 0 && !claves.Add(identificador)) continue;
+                cliente.Id = Guid.NewGuid();
+                cliente.FechaCreacion = DateTime.UtcNow;
+                db.Insert(cliente);
+                importados++;
+            }
+            db.Insert(new ImportacionDatosHistorial
+            {
+                Id = Guid.NewGuid(), UsuarioId = usuarioId, FechaUtc = DateTime.UtcNow, TipoDatos = "Clientes",
+                NombreArchivo = Path.GetFileName(nombreArchivo), RegistrosValidos = clientes.Count,
+                RegistrosConError = conError, RegistrosDuplicados = duplicados + clientes.Count - importados, RegistrosImportados = importados
+            });
+            return importados;
+        });
+    }
+
+    public async Task<int> ImportarArticulosAsync(string usuarioId, string nombreArchivo, IReadOnlyList<Articulo> articulos, int conError, int duplicados)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(usuarioId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(nombreArchivo);
+        ArgumentNullException.ThrowIfNull(articulos);
+        await InitTablasDocumentosAsync();
+        return await EnTransaccionAsync(db =>
+        {
+            var codigos = db.Table<Articulo>().ToList().Select(item => item.Codigo.Trim()).Where(codigo => codigo.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var importados = 0;
+            foreach (var articulo in articulos)
+            {
+                if (string.IsNullOrWhiteSpace(articulo.Codigo) || articulo.Codigo.Trim().Length > 50 ||
+                    string.IsNullOrWhiteSpace(articulo.Descripcion) || articulo.Descripcion.Trim().Length > 250 ||
+                    articulo.Precio < 0 || articulo.Itbis is < 0 or > 100 || articulo.Stock < 0 || articulo.StockMinimo < 0 || articulo.UltimoCosto < 0 ||
+                    articulo.TipoBienServicio is not ("Bienes" or "Servicios" or "Pendiente"))
+                    throw new InvalidOperationException("Se recibió un producto con campos no válidos.");
+                articulo.Codigo = articulo.Codigo.Trim();
+                articulo.Descripcion = articulo.Descripcion.Trim();
+                if (!codigos.Add(articulo.Codigo)) continue;
+                db.Insert(articulo);
+                importados++;
+            }
+            db.Insert(new ImportacionDatosHistorial
+            {
+                Id = Guid.NewGuid(), UsuarioId = usuarioId, FechaUtc = DateTime.UtcNow, TipoDatos = "Productos",
+                NombreArchivo = Path.GetFileName(nombreArchivo), RegistrosValidos = articulos.Count,
+                RegistrosConError = conError, RegistrosDuplicados = duplicados + articulos.Count - importados, RegistrosImportados = importados
+            });
+            return importados;
+        });
     }
 
     public async Task GuardarArticuloAsync(Articulo articulo, string usuarioId = "", string nombreUsuario = "", string motivo = "")

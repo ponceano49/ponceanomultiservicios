@@ -19,3 +19,9 @@ La aplicación usa el padrón RNC, los formatos DGII y los datos Tesseract inclu
 Consulta [INTEGRACION-LICENCIAS.md](INTEGRACION-LICENCIAS.md) para el flujo de validación local y remota y sus pruebas. La configuración Firebase del cliente contiene una clave de API pública de aplicación, no una credencial de Firebase Admin; dicha clave debe mantenerse restringida en Google Cloud/Firebase. Nunca agregues tokens de usuario ni credenciales de servicio.
 
 Los perfiles locales de publicación Android y los almacenes de firma están excluidos de Git. Para una versión pública Android, configura la firma Release de forma segura fuera del repositorio y usa la clave compatible con el canal de distribución existente.
+
+Consulta [RECURSOS-HUMANOS.md](RECURSOS-HUMANOS.md) para el alcance de la ficha de empleados, los documentos adjuntos y las siguientes fases de nómina.
+
+Consulta [PLANTILLAS-INVENTARIO.md](PLANTILLAS-INVENTARIO.md) para los giros disponibles, la configuración inicial y el comportamiento de las plantillas de productos.
+
+Consulta [IMPORTACION-DATOS.md](IMPORTACION-DATOS.md) para las plantillas, validaciones y formato admitido en la importación de clientes y productos.

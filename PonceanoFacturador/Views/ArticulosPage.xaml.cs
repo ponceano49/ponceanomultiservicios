@@ -13,13 +13,15 @@ public partial class ArticulosPage : ContentPage, IShellToolbarActionPage
     private readonly DatabaseService _db;
     private readonly AuthService _auth;
     private readonly ILogger<ArticulosPage> _logger;
+    private readonly PlantillaInventarioService _plantillas;
+    private readonly ILoggerFactory _loggerFactory;
     private List<Articulo> _articulos = new();
     private bool? _mobileHeader;
 
-    public ArticulosPage(DatabaseService db, AuthService auth, ILogger<ArticulosPage> logger)
+    public ArticulosPage(DatabaseService db, AuthService auth, ILogger<ArticulosPage> logger, PlantillaInventarioService plantillas, ILoggerFactory loggerFactory)
     {
         InitializeComponent();
-        _db = db; _auth = auth; _logger = logger;
+        _db = db; _auth = auth; _logger = logger; _plantillas = plantillas; _loggerFactory = loggerFactory;
 #if ANDROID
         TituloHeader.IsVisible = NuevoButton.IsVisible = false;
 #endif
@@ -73,11 +75,59 @@ public partial class ArticulosPage : ContentPage, IShellToolbarActionPage
         {
             _articulos = await _db.GetArticulosAsync();
             AplicarBusqueda();
+            await MostrarConfiguracionInicialAsync();
         }
         catch (Exception ex) { _logger.LogError(ex, "No se pudieron cargar los artículos."); await DisplayAlertAsync("Artículos", "No se pudieron cargar los artículos.", "Aceptar"); }
     }
 
     private void OnBuscarChanged(object? sender, TextChangedEventArgs e) => AplicarBusqueda();
+
+    private async Task MostrarConfiguracionInicialAsync()
+    {
+        var usuarioId = _auth.CurrentUser?.IdFirebase;
+        if (string.IsNullOrWhiteSpace(usuarioId) || _articulos.Count > 0) return;
+        var clave = $"plantilla_inventario_configurada_{usuarioId}";
+        if (Preferences.Default.ContainsKey(clave)) return;
+
+        var giro = await AbrirSelectorGiroAsync();
+        if (giro is null) return;
+        await Navigation.PushModalAsync(new NavigationPage(new PlantillaInventarioPage(
+            _db, _auth, _loggerFactory.CreateLogger<PlantillaInventarioPage>(), giro)));
+    }
+
+    private async Task<PlantillaInventarioService.GiroPlantilla?> AbrirSelectorGiroAsync()
+    {
+        var opciones = _plantillas.ObtenerGiros();
+        var seleccion = await DisplayActionSheetAsync(
+            "Selecciona el giro de tu negocio",
+            "Cargar manualmente",
+            null,
+            opciones.Select(giro => giro.Nombre).ToArray());
+        if (string.IsNullOrWhiteSpace(seleccion) || seleccion == "Cargar manualmente")
+        {
+            var usuarioId = _auth.CurrentUser?.IdFirebase;
+            if (!string.IsNullOrWhiteSpace(usuarioId))
+                Preferences.Default.Set($"plantilla_inventario_configurada_{usuarioId}", true);
+            return null;
+        }
+        return opciones.FirstOrDefault(giro => giro.Nombre == seleccion);
+    }
+
+    private async void OnPlantillaClicked(object? sender, EventArgs e)
+    {
+        try
+        {
+            var giro = await AbrirSelectorGiroAsync();
+            if (giro is null) return;
+            await Navigation.PushModalAsync(new NavigationPage(new PlantillaInventarioPage(
+                _db, _auth, _loggerFactory.CreateLogger<PlantillaInventarioPage>(), giro)));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "No se pudo abrir la plantilla de inventario.");
+            await DisplayAlertAsync("Inventario", "No se pudo abrir la configuración inicial.", "Aceptar");
+        }
+    }
 
     private void AplicarBusqueda()
     {
@@ -167,127 +217,14 @@ public partial class ArticulosPage : ContentPage, IShellToolbarActionPage
         ImportarExportarPopup.IsVisible = false;
         try
         {
-            var tiposArchivo = new FilePickerFileType(new Dictionary<DevicePlatform, IEnumerable<string>>
-            {
-                [DevicePlatform.WinUI] = new[] { ".csv" },
-                [DevicePlatform.Android] = new[] { "text/csv", "text/comma-separated-values" },
-                [DevicePlatform.iOS] = new[] { "public.comma-separated-values-text" },
-                [DevicePlatform.MacCatalyst] = new[] { "public.comma-separated-values-text" }
-            });
-            var archivo = await FilePicker.Default.PickAsync(new PickOptions { PickerTitle = "Selecciona el CSV de artículos", FileTypes = tiposArchivo });
-            if (archivo is null) return;
-
-            await using var stream = await archivo.OpenReadAsync();
-            using var reader = new StreamReader(stream, Encoding.UTF8, true);
-            var contenido = await reader.ReadToEndAsync();
-            var filas = ParsearCsv(contenido);
-            var cantidadImportada = await ImportarArticulosAsync(filas);
-            EstadoLabel.Text = $"Importación completada: {cantidadImportada} artículo(s) agregado(s); los códigos existentes se omitieron.";
-            await CargarAsync();
+            await Navigation.PushAsync(new ImportacionDatosPage(
+                _db, _auth, new ImportacionDatosService(), _loggerFactory.CreateLogger<ImportacionDatosPage>()));
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "No se pudieron importar los artículos desde CSV.");
-            EstadoLabel.Text = ex is InvalidOperationException ? ex.Message : "No se pudieron importar los artículos. Revisa el archivo e inténtalo de nuevo.";
+            _logger.LogError(ex, "No se pudo abrir la importación de datos.");
+            EstadoLabel.Text = "No se pudo abrir la importación de datos.";
         }
-    }
-
-    private async Task<int> ImportarArticulosAsync(List<List<string>> filas)
-    {
-        if (filas.Count < 2) throw new InvalidOperationException("El CSV no contiene artículos para importar.");
-        var encabezados = filas[0].Select(valor => valor.Trim().TrimStart('\uFEFF')).ToList();
-        var columnas = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        for (var index = 0; index < encabezados.Count; index++)
-            if (!columnas.TryAdd(encabezados[index], index)) throw new InvalidOperationException("El CSV contiene encabezados duplicados.");
-        var requeridos = new[] { "Código", "Descripción", "Precio", "ITBIS", "Inventario" };
-        if (requeridos.Any(nombre => !columnas.ContainsKey(nombre)))
-            throw new InvalidOperationException("El CSV debe incluir las columnas: Código, Descripción, Precio, ITBIS e Inventario.");
-
-        var existentes = await _db.GetArticulosAsync();
-        var codigosExistentes = existentes.Select(articulo => articulo.Codigo.Trim()).Where(codigo => codigo.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var nuevos = new List<Articulo>();
-        for (var indiceFila = 1; indiceFila < filas.Count; indiceFila++)
-        {
-            var fila = filas[indiceFila];
-            if (fila.All(string.IsNullOrWhiteSpace)) continue;
-            var numeroFila = indiceFila + 1;
-            if (requeridos.Any(nombre => columnas[nombre] >= fila.Count))
-                throw new InvalidOperationException($"La fila {numeroFila} no contiene todas las columnas requeridas.");
-            var codigo = fila[columnas["Código"]].Trim();
-            if (codigo.Length > 0 && !codigosExistentes.Add(codigo)) continue;
-            var descripcion = fila[columnas["Descripción"]].Trim();
-            if (descripcion.Length is 0 or > 250) throw new InvalidOperationException($"La descripción de la fila {numeroFila} es obligatoria y debe tener hasta 250 caracteres.");
-            if (codigo.Length > 50) throw new InvalidOperationException($"El código de la fila {numeroFila} supera los 50 caracteres.");
-            if (!decimal.TryParse(fila[columnas["Precio"]], NumberStyles.Number, CultureInfo.InvariantCulture, out var precio) || precio < 0)
-                throw new InvalidOperationException($"El precio de la fila {numeroFila} no es válido.");
-            if (!decimal.TryParse(fila[columnas["ITBIS"]], NumberStyles.Number, CultureInfo.InvariantCulture, out var itbis) || itbis is < 0 or > 100)
-                throw new InvalidOperationException($"El ITBIS de la fila {numeroFila} debe estar entre 0 y 100.");
-            if (!int.TryParse(fila[columnas["Inventario"]], NumberStyles.Integer, CultureInfo.InvariantCulture, out var stock) || stock < 0)
-                throw new InvalidOperationException($"El inventario de la fila {numeroFila} debe ser un entero no negativo.");
-            var minimo = 0;
-            if (columnas.TryGetValue("StockMínimo", out var indiceMinimo) && indiceMinimo < fila.Count &&
-                (!int.TryParse(fila[indiceMinimo], NumberStyles.Integer, CultureInfo.InvariantCulture, out minimo) || minimo < 0))
-                throw new InvalidOperationException($"El stock mínimo de la fila {numeroFila} debe ser un entero no negativo.");
-            var costo = 0m;
-            if (columnas.TryGetValue("ÚltimoCosto", out var indiceCosto) && indiceCosto < fila.Count &&
-                (!decimal.TryParse(fila[indiceCosto], NumberStyles.Number, CultureInfo.InvariantCulture, out costo) || costo < 0))
-                throw new InvalidOperationException($"El último costo de la fila {numeroFila} no es válido.");
-            var tipoBienServicio = "Pendiente";
-            if (columnas.TryGetValue("TipoBienServicio", out var indiceTipo) && indiceTipo < fila.Count && !string.IsNullOrWhiteSpace(fila[indiceTipo]))
-            {
-                tipoBienServicio = fila[indiceTipo].Trim();
-                if (tipoBienServicio is not ("Bienes" or "Servicios" or "Pendiente"))
-                    throw new InvalidOperationException($"La clasificación fiscal de la fila {numeroFila} debe ser Bienes, Servicios o Pendiente.");
-            }
-            nuevos.Add(new Articulo { Codigo = codigo, Descripcion = descripcion, Precio = precio, Itbis = itbis, Stock = stock, StockMinimo = minimo, UltimoCosto = costo, TipoBienServicio = tipoBienServicio });
-        }
-
-        foreach (var articulo in nuevos) await _db.GuardarArticuloAsync(articulo, _auth.CurrentUser?.IdFirebase ?? string.Empty, _auth.CurrentUser?.Nombre ?? string.Empty, "Importación desde CSV");
-        return nuevos.Count;
-    }
-
-    private static List<List<string>> ParsearCsv(string contenido)
-    {
-        var registros = new List<List<string>>();
-        var registro = new List<string>();
-        var campo = new StringBuilder();
-        var entreComillas = false;
-        for (var indice = 0; indice < contenido.Length; indice++)
-        {
-            var caracter = contenido[indice];
-            if (entreComillas)
-            {
-                if (caracter == '"' && indice + 1 < contenido.Length && contenido[indice + 1] == '"')
-                {
-                    campo.Append('"');
-                    indice++;
-                }
-                else if (caracter == '"') entreComillas = false;
-                else campo.Append(caracter);
-            }
-            else if (caracter == '"') entreComillas = true;
-            else if (caracter == ',')
-            {
-                registro.Add(campo.ToString());
-                campo.Clear();
-            }
-            else if (caracter is '\r' or '\n')
-            {
-                registro.Add(campo.ToString());
-                campo.Clear();
-                registros.Add(registro);
-                registro = new List<string>();
-                if (caracter == '\r' && indice + 1 < contenido.Length && contenido[indice + 1] == '\n') indice++;
-            }
-            else campo.Append(caracter);
-        }
-        if (entreComillas) throw new InvalidOperationException("El CSV contiene un campo entre comillas sin cerrar.");
-        if (campo.Length > 0 || registro.Count > 0)
-        {
-            registro.Add(campo.ToString());
-            registros.Add(registro);
-        }
-        return registros;
     }
 
     private static string CampoCsv(string valor)
